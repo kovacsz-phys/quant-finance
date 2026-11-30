@@ -17,6 +17,9 @@ add_library(quant_finance
     src/binomial.cpp
     src/binomial_direct.cpp
     src/monte_carlo.cpp
+    src/gbm.cpp
+    src/asian.cpp
+    src/barrier.cpp
 )
 
 target_include_directories(quant_finance
@@ -87,6 +90,33 @@ target_link_libraries(monte_carlo_comparison
     PRIVATE quant_finance
 )
 
+# GBM statistical validation
+add_executable(gbm_statistics
+    examples/gbm_statistics.cpp
+)
+
+target_link_libraries(gbm_statistics
+    PRIVATE quant_finance
+)
+
+# Asian option comparison
+add_executable(asian_comparison
+    examples/asian_comparison.cpp
+)
+
+target_link_libraries(asian_comparison
+    PRIVATE quant_finance
+)
+
+# Asian option control variate comparison
+add_executable(asian_control_variate
+    examples/asian_control_variate.cpp
+)
+
+target_link_libraries(asian_control_variate
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 
@@ -100,6 +130,9 @@ if(BUILD_TESTING)
     tests/test_implied_volatility.cpp
     tests/test_binomial.cpp
     tests/test_monte_carlo.cpp
+    tests/test_gbm.cpp
+    tests/test_asian.cpp
+    tests/test_barrier.cpp
     )
 
     target_link_libraries(quant_finance_tests

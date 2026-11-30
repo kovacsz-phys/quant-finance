@@ -380,6 +380,225 @@ The measured exponents are empirical results, not changes to the theoretical com
 
 The benchmark uses repeated measurements and reports median execution times. Results are hardware- and compiler-dependent.
 
+## 12. Geometric Brownian Motion Path Simulation
+
+The library implements simulation of asset-price paths following Geometric Brownian Motion (GBM).
+
+The underlying asset follows the stochastic differential equation
+
+\[
+dS_t = rS_t\,dt+\sigma S_t\,dW_t,
+\]
+
+where \(r\) is the risk-free interest rate, \(\sigma\) is the volatility and \(W_t\) is a standard Wiener process.
+
+The implementation uses the exact GBM transition:
+
+\[
+S_{t+\Delta t}
+=
+S_t\exp\left[
+\left(r-\frac{\sigma^2}{2}\right)\Delta t
++\sigma\sqrt{\Delta t}Z
+\right],
+\]
+
+where \(Z\) is a standard normally distributed random variable.
+
+Supported functionality:
+
+- Simulation of complete asset-price paths
+- Exact GBM transitions rather than Euler discretisation
+- Configurable number of time steps
+- Reproducible simulations using configurable random seeds
+- Input validation and numerical error handling
+
+Each simulated path includes the initial asset price and all subsequent monitoring points.
+
+### Statistical Validation
+
+The project includes a statistical validation experiment comparing simulated terminal-price moments against their theoretical GBM values.
+
+For a non-dividend-paying asset, the theoretical mean is
+
+\[
+E[S_T]=S_0e^{rT},
+\]
+
+and the theoretical variance is
+
+\[
+\operatorname{Var}(S_T)
+=
+S_0^2e^{2rT}\left(e^{\sigma^2T}-1\right).
+\]
+
+The validation experiment uses 50,000 simulated paths with 252 time steps.
+
+For the tested parameters, the observed relative errors were approximately:
+
+| Statistic | Relative error |
+|---|---:|
+| Mean | 0.057% |
+| Variance | 0.110% |
+
+These results provide an independent statistical validation of the GBM path simulator.
+
+## 13. Asian Option Pricing
+
+The library supports Monte Carlo pricing of arithmetic-average Asian call and put options.
+
+Unlike standard European options, whose payoffs depend only on the terminal underlying asset price, Asian option payoffs depend on the average asset price observed over a sequence of monitoring dates.
+
+For equally spaced monitoring dates, the arithmetic average is
+
+\[
+A_{\mathrm{arith}}
+=
+\frac{1}{n}\sum_{i=1}^{n}S_{t_i},
+\]
+
+where \(n\) is the number of monitoring dates.
+
+The corresponding call and put payoffs are
+
+\[
+\max(A_{\mathrm{arith}}-K,0)
+\]
+
+and
+
+\[
+\max(K-A_{\mathrm{arith}},0),
+\]
+
+respectively.
+
+Supported functionality:
+
+- Arithmetic-average Asian call and put options
+- Equally spaced monitoring dates
+- Monte Carlo simulation using GBM paths
+- Antithetic variates
+- Standard error estimation
+- Approximate 95% confidence intervals
+- Reproducible simulations using configurable random seeds
+
+### Analytical Geometric Asian Pricing
+
+The implementation also provides analytical pricing for geometric-average Asian options under the same equally spaced monitoring convention.
+
+The geometric average is
+
+\[
+A_{\mathrm{geo}}
+=
+\left(\prod_{i=1}^{n}S_{t_i}\right)^{1/n}.
+\]
+
+Under the GBM model, the logarithm of this average is normally distributed, allowing the geometric Asian option price to be calculated analytically.
+
+This provides an analytical reference for validating the Monte Carlo implementation.
+
+### Geometric Control Variates
+
+The library implements a control-variate estimator using the analytically priced geometric Asian option as a control variate for the arithmetic Asian option.
+
+The adjusted estimator is
+
+\[
+\hat V_{\mathrm{CV}}
+=
+\bar X-\beta(\bar Y-\mu_Y),
+\]
+
+where:
+
+- \(\bar X\) is the simulated arithmetic Asian payoff mean.
+- \(\bar Y\) is the simulated geometric Asian payoff mean.
+- \(\mu_Y\) is the analytical geometric Asian option price.
+- \(\beta\) is the estimated control-variate coefficient.
+
+The coefficient is estimated using the sample covariance and variance of the simulated payoffs.
+
+Online bivariate statistics are used to estimate the coefficient without storing the complete simulation sample.
+
+### Variance-Reduction Results
+
+The project includes comparative experiments evaluating:
+
+- Standard Monte Carlo
+- Antithetic variates
+- Geometric control variates
+- Combined antithetic variates and control variates
+
+For 100,000 simulations, the geometric control variate reduced the estimated standard error substantially compared with standard Monte Carlo.
+
+| Metric | Arithmetic Call | Arithmetic Put |
+|---|---:|---:|
+| Standard MC standard error | 0.025240 | 0.016644 |
+| Control variate standard error | 0.000698 | 0.000414 |
+| Approximate standard error improvement | 36x | 40x |
+| Variance reduction | 99.92% | 99.94% |
+
+These are empirical results for the tested parameters and simulation configuration.
+
+The experiments demonstrate the effectiveness of using a closely correlated, analytically tractable option payoff as a control variate.
+
+## 14. Barrier Option Pricing
+
+The library supports Monte Carlo pricing of European-style barrier options under the Geometric Brownian Motion model.
+
+Barrier options depend not only on the terminal underlying asset price but also on whether the asset price reaches a predefined barrier during the option's lifetime.
+
+Four barrier types are supported:
+
+| Barrier type | Description |
+|---|---|
+| Up-and-out | The option becomes invalid if the underlying reaches or exceeds the upper barrier. |
+| Down-and-out | The option becomes invalid if the underlying reaches or falls below the lower barrier. |
+| Up-and-in | The option becomes active only if the underlying reaches or exceeds the upper barrier. |
+| Down-and-in | The option becomes active only if the underlying reaches or falls below the lower barrier. |
+
+Both call and put options are supported.
+
+### Discrete Barrier Monitoring
+
+The implementation monitors the underlying asset price at equally spaced time intervals along each simulated GBM path.
+
+A barrier event is detected when the simulated price reaches or crosses the specified barrier at a monitoring point.
+
+The implementation therefore uses discrete monitoring rather than continuous barrier monitoring.
+
+### Monte Carlo Estimation
+
+The option value is estimated from discounted path-dependent payoffs:
+
+\[
+\hat V_0
+=
+\frac{e^{-rT}}{M}
+\sum_{i=1}^{M}
+\text{Payoff}\left(S^{(i)}_{0:T}\right),
+\]
+
+where \(M\) is the number of simulated paths.
+
+Supported functionality:
+
+- Up-and-out and down-and-out options
+- Up-and-in and down-and-in options
+- European call and put payoffs
+- Discrete barrier monitoring
+- Standard Monte Carlo simulation
+- Antithetic variates
+- Standard error estimation
+- Approximate 95% confidence intervals
+- Reproducible simulations using configurable random seeds
+- Input validation and error handling
+
+The implementation also supports validation through in-out parity: for matching contracts, an otherwise identical knock-in and knock-out option have complementary activation conditions. Their combined payoff equals the corresponding vanilla option payoff on each simulated path.
+
 ## Technology Stack
 
 | Technology | Purpose |
@@ -405,7 +624,10 @@ quant-finance/
 │       ├── greeks.hpp
 │       ├── implied_volatility.hpp
 │       ├── binomial.hpp
-│       └── monte_carlo.hpp
+│       ├── monte_carlo.hpp
+│       ├── gbm.hpp
+│       ├── asian.hpp
+│       └── barrier.hpp
 ├── src/
 │   ├── black_scholes.cpp
 │   ├── greeks.cpp
@@ -413,13 +635,19 @@ quant-finance/
 │   ├── binomial.cpp
 │   ├── binomial_direct.cpp
 │   ├── monte_carlo.cpp
+│   ├── gbm.cpp
+│   ├── asian.cpp
+│   ├── barrier.cpp
 │   └── main.cpp
 ├── tests/
 │   ├── test_black_scholes.cpp
 │   ├── test_greeks.cpp
 │   ├── test_implied_volatility.cpp
 │   ├── test_binomial.cpp
-│   └── test_monte_carlo.cpp
+│   ├── test_monte_carlo.cpp
+│   ├── test_gbm.cpp
+│   ├── test_asian.cpp
+│   └── test_barrier.cpp
 ├── examples/
 │   ├── binomial_convergence.cpp
 │   ├── binomial_benchmark.cpp
@@ -427,15 +655,32 @@ quant-finance/
 │   ├── monte_carlo_convergence.cpp
 │   ├── monte_carlo_variance_reduction.cpp
 │   ├── monte_carlo_comparison.cpp
+│   ├── gbm_statistics.cpp
+│   ├── asian_comparison.cpp
+│   ├── asian_control_variate.cpp
 │   ├── plot_convergence.py
 │   ├── plot_monte_carlo.py
-│   └── plot_monte_carlo_comparison.py
+│   ├── plot_monte_carlo_comparison.py
+│   ├── plot_asian_comparison.py
+│   └── plot_asian_control_variate.py
 ├── binomial_convergence.png
 ├── monte_carlo_convergence.png
 ├── monte_carlo_call_comparison.png
 ├── monte_carlo_put_comparison.png
 ├── monte_carlo_variance_reduction.png
-└── monte_carlo_speedup.png
+├── monte_carlo_speedup.png
+├── asian_call_convergence.png
+├── asian_call_standard_error.png
+├── asian_call_performance.png
+├── asian_call_cv_standard_error.png
+├── asian_call_cv_variance_reduction.png
+├── asian_call_cv_runtime.png
+├── asian_put_convergence.png
+├── asian_put_standard_error.png
+├── asian_put_performance.png
+├── asian_put_cv_standard_error.png
+├── asian_put_cv_variance_reduction.png
+└── asian_put_cv_runtime.png
 ```
 
 The `build/` and `build-native/` directories contain generated build files and are excluded from version control.
@@ -501,29 +746,37 @@ Run the complete test suite:
 ctest --test-dir build --output-on-failure
 ```
 
-The current test suite contains **55 tests** covering:
+The current test suite contains **119 tests** covering:
 
 - Black–Scholes call and put pricing
-- Option Greeks
-- Finite-difference verification of analytical Greeks
+- Option Greeks and finite-difference verification
 - Implied volatility recovery and invalid input handling
 - CRR European and American option pricing
 - Put–call parity
-- Convergence towards Black–Scholes prices
+- Binomial convergence towards Black–Scholes prices
 - Direct pricing versus backward induction
-- Direct European pricing convergence and parity
+- Direct European pricing convergence and numerical stability
 - Monte Carlo call and put pricing
 - Reproducibility with fixed random seeds
 - Standard error and confidence interval calculations
 - Antithetic variates pricing and reproducibility
 - Variance reduction for call and put options
-- Input validation and error handling
+- GBM path simulation and input validation
+- Statistical validation of GBM terminal-price mean and variance
+- Arithmetic and geometric Asian option pricing
+- Analytical geometric Asian option pricing
+- Asian option antithetic variates
+- Geometric control variates and variance reduction
+- Barrier option pricing for all four barrier types
+- Barrier in-out parity
+- Barrier option antithetic variates and reproducibility
+- Input validation and error handling across pricing models
 
-**All 55 tests pass successfully.**
+**All 119 tests pass successfully.**
 
 ## Performance Benchmarking
 
-To configure a native optimized build for the current processor:
+To configure a native optimized Release build for the current processor:
 
 ```bash
 cmake -S . -B build-native \
@@ -573,6 +826,32 @@ Run the standard-versus-antithetic comparison:
 
 The Monte Carlo comparison generates `monte_carlo_comparison.csv`.
 
+### Geometric Brownian Motion
+
+Run the statistical validation experiment:
+
+```bash
+./build-native/gbm_statistics
+```
+
+This experiment compares the simulated terminal-price mean and variance against their theoretical GBM values.
+
+### Asian option experiments
+
+Run the standard-versus-antithetic comparison:
+
+```bash
+./build-native/asian_comparison
+```
+
+Run the geometric control-variate comparison:
+
+```bash
+./build-native/asian_control_variate
+```
+
+The experiments generate CSV data for analysing pricing accuracy, standard errors, variance reduction and execution time.
+
 ### Plotting results
 
 Create and activate a Python virtual environment:
@@ -601,6 +880,18 @@ Generate the Monte Carlo comparison plots:
 
 ```bash
 python examples/plot_monte_carlo_comparison.py
+```
+
+Generate the Asian option comparison plots:
+
+```bash
+python examples/plot_asian_comparison.py
+```
+
+Generate the Asian option control-variate plots:
+
+```bash
+python examples/plot_asian_control_variate.py
 ```
 
 The `-march=native` option enables processor-specific optimizations. Such binaries may not be portable to older or different processor architectures.
