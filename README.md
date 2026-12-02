@@ -599,6 +599,119 @@ Supported functionality:
 
 The implementation also supports validation through in-out parity: for matching contracts, an otherwise identical knock-in and knock-out option have complementary activation conditions. Their combined payoff equals the corresponding vanilla option payoff on each simulated path.
 
+## 15. Finite-Difference Option Pricing
+
+The library implements numerical solutions of the Black–Scholes partial differential equation (PDE) using three finite-difference schemes:
+
+- Explicit Euler
+- Implicit Euler
+- Crank–Nicolson
+
+The implementation uses a logarithmic-price grid, transforming the Black–Scholes PDE into an equation with constant coefficients.
+
+### Black–Scholes PDE Transformation
+
+The Black–Scholes equation is
+
+\[
+\frac{\partial V}{\partial t}
++\frac{1}{2}\sigma^2 S^2\frac{\partial^2 V}{\partial S^2}
++rS\frac{\partial V}{\partial S}
+-rV=0.
+\]
+
+Introducing the transformed variables
+
+\[
+x=\ln(S/K), \qquad \tau=T-t,
+\]
+
+gives
+
+\[
+\frac{\partial V}{\partial \tau}
+=
+\frac{\sigma^2}{2}\frac{\partial^2 V}{\partial x^2}
++
+\left(r-\frac{\sigma^2}{2}\right)
+\frac{\partial V}{\partial x}
+-rV.
+\]
+
+This formulation allows the use of a uniform grid in logarithmic price.
+
+### Numerical Schemes
+
+The implementation supports three time-discretisation methods:
+
+| Scheme | Time accuracy | Stability |
+|---|---|---|
+| Explicit Euler | First order | Conditionally stable |
+| Implicit Euler | First order | Unconditionally stable for the standard diffusion problem |
+| Crank–Nicolson | Second order | Unconditionally stable for the standard diffusion problem |
+
+The spatial derivatives are approximated using central finite differences.
+
+The implicit schemes require solving a tridiagonal linear system, implemented using the Thomas algorithm.
+
+The Explicit Euler implementation checks its numerical stability and monotonicity conditions and rejects configurations that violate them.
+
+### Implementation Features
+
+- European call and put pricing
+- Logarithmic-price discretisation
+- Explicit Euler, Implicit Euler and Crank–Nicolson schemes
+- Central finite-difference spatial discretisation
+- Tridiagonal system solver using the Thomas algorithm
+- Linear interpolation in logarithmic price
+- Boundary conditions based on European option asymptotics
+- Input validation and error handling
+- Comparison against analytical Black–Scholes prices
+
+### Numerical Convergence Analysis
+
+The implementation was validated against analytical Black–Scholes prices using the following parameters:
+
+| Parameter | Value |
+|---|---:|
+| Initial asset price | 100 |
+| Strike price | 100 |
+| Risk-free rate | 5% |
+| Volatility | 20% |
+| Maturity | 1 year |
+
+The spatial grid was refined from 50 to 400 intervals. The number of time steps was increased proportionally to the square of the spatial resolution to maintain Explicit Euler stability.
+
+The following table shows the absolute call-pricing errors at 400 spatial intervals:
+
+| Scheme | Absolute error |
+|---|---:|
+| Explicit Euler | 0.002192 |
+| Implicit Euler | 0.002455 |
+| Crank–Nicolson | 0.002323 |
+
+All three methods exhibit approximately second-order convergence under this combined spatial and temporal refinement.
+
+The observed convergence order is calculated as
+
+\[
+p =
+\frac{\ln(E_N/E_{2N})}{\ln 2},
+\]
+
+where \(E_N\) and \(E_{2N}\) are the absolute pricing errors at two successive grid resolutions.
+
+The numerical results approach an observed convergence order of approximately 2.
+
+### Convergence Plots
+
+The convergence experiments generate separate plots for call and put options:
+
+- `finite_difference_call_convergence.png`
+- `finite_difference_put_convergence.png`
+
+The plots compare all three numerical schemes against a second-order reference convergence line.
+
 ## Technology Stack
 
 | Technology | Purpose |
@@ -627,7 +740,8 @@ quant-finance/
 │       ├── monte_carlo.hpp
 │       ├── gbm.hpp
 │       ├── asian.hpp
-│       └── barrier.hpp
+│       ├── barrier.hpp
+│       └── finite_difference.hpp
 ├── src/
 │   ├── black_scholes.cpp
 │   ├── greeks.cpp
@@ -638,6 +752,7 @@ quant-finance/
 │   ├── gbm.cpp
 │   ├── asian.cpp
 │   ├── barrier.cpp
+│   ├── finite_difference.cpp
 │   └── main.cpp
 ├── tests/
 │   ├── test_black_scholes.cpp
@@ -647,7 +762,8 @@ quant-finance/
 │   ├── test_monte_carlo.cpp
 │   ├── test_gbm.cpp
 │   ├── test_asian.cpp
-│   └── test_barrier.cpp
+│   ├── test_barrier.cpp
+│   └── test_finite_difference.cpp
 ├── examples/
 │   ├── binomial_convergence.cpp
 │   ├── binomial_benchmark.cpp
@@ -662,7 +778,9 @@ quant-finance/
 │   ├── plot_monte_carlo.py
 │   ├── plot_monte_carlo_comparison.py
 │   ├── plot_asian_comparison.py
-│   └── plot_asian_control_variate.py
+│   ├── plot_asian_control_variate.py
+│   ├── finite_difference_convergence.cpp
+│   └── plot_finite_difference.py
 ├── binomial_convergence.png
 ├── monte_carlo_convergence.png
 ├── monte_carlo_call_comparison.png
@@ -680,7 +798,9 @@ quant-finance/
 ├── asian_put_performance.png
 ├── asian_put_cv_standard_error.png
 ├── asian_put_cv_variance_reduction.png
-└── asian_put_cv_runtime.png
+├── asian_put_cv_runtime.png
+├── finite_difference_call_convergence.png
+└── finite_difference_put_convergence.png
 ```
 
 The `build/` and `build-native/` directories contain generated build files and are excluded from version control.
@@ -745,8 +865,7 @@ Run the complete test suite:
 ```bash
 ctest --test-dir build --output-on-failure
 ```
-
-The current test suite contains **119 tests** covering:
+The current test suite contains **133 tests** covering:
 
 - Black–Scholes call and put pricing
 - Option Greeks and finite-difference verification
@@ -770,9 +889,12 @@ The current test suite contains **119 tests** covering:
 - Barrier option pricing for all four barrier types
 - Barrier in-out parity
 - Barrier option antithetic variates and reproducibility
+- Explicit Euler, Implicit Euler and Crank–Nicolson finite-difference pricing
+- Finite-difference convergence towards Black–Scholes prices
+- Explicit Euler stability and invalid input handling
 - Input validation and error handling across pricing models
 
-**All 119 tests pass successfully.**
+**All 133 tests pass successfully.**
 
 ## Performance Benchmarking
 
@@ -852,6 +974,14 @@ Run the geometric control-variate comparison:
 
 The experiments generate CSV data for analysing pricing accuracy, standard errors, variance reduction and execution time.
 
+### Finite-Difference experiments
+
+Run the finite-difference convergence analysis:
+
+```bash
+./build-native/finite_difference_convergence
+```
+
 ### Plotting results
 
 Create and activate a Python virtual environment:
@@ -894,6 +1024,12 @@ Generate the Asian option control-variate plots:
 python examples/plot_asian_control_variate.py
 ```
 
+Generate the finite-difference convergence plots:
+
+```bash
+python examples/plot_finite_difference.py
+```
+
 The `-march=native` option enables processor-specific optimizations. Such binaries may not be portable to older or different processor architectures.
 
 Benchmark results depend on the processor, compiler, optimization flags, and system load. They should be interpreted as measurements of the tested implementation and environment.
@@ -907,7 +1043,7 @@ Numerical implementations are validated through:
 - Analytical reference values
 - Put–call parity
 - Finite-difference approximations
-- Convergence towards analytical solutions
+- Finite-difference grid-refinement convergence for call and put options   across all three schemes
 - Cross-validation between independent pricing algorithms
 - Reproducibility checks
 - Statistical error estimation

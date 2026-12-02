@@ -20,6 +20,7 @@ add_library(quant_finance
     src/gbm.cpp
     src/asian.cpp
     src/barrier.cpp
+    src/finite_difference.cpp
 )
 
 target_include_directories(quant_finance
@@ -117,6 +118,15 @@ target_link_libraries(asian_control_variate
     PRIVATE quant_finance
 )
 
+# Finite-difference convergence analysis
+add_executable(finite_difference_convergence
+    examples/finite_difference_convergence.cpp
+)
+
+target_link_libraries(finite_difference_convergence
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 
@@ -133,6 +143,7 @@ if(BUILD_TESTING)
     tests/test_gbm.cpp
     tests/test_asian.cpp
     tests/test_barrier.cpp
+    tests/test_finite_difference.cpp
     )
 
     target_link_libraries(quant_finance_tests
