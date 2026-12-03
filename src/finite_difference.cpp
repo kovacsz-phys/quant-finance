@@ -18,7 +18,8 @@ void validate_inputs(
     OptionType option_type,
     FiniteDifferenceScheme scheme,
     std::size_t log_price_steps,
-    std::size_t time_steps)
+    std::size_t time_steps,
+    ExerciseStyle exercise_style)
 {
     if (!std::isfinite(spot) || !std::isfinite(strike) ||
         !std::isfinite(rate) || !std::isfinite(volatility) ||
@@ -55,6 +56,12 @@ void validate_inputs(
         scheme != FiniteDifferenceScheme::CrankNicolson) {
         throw std::invalid_argument("Invalid finite-difference scheme.");
     }
+
+    if (exercise_style != ExerciseStyle::European &&
+        exercise_style != ExerciseStyle::American) {
+        throw std::invalid_argument("Invalid exercise style.");
+    }
+
 }
 
 double payoff(double stock, double strike, OptionType option_type)
@@ -70,10 +77,17 @@ double lower_boundary(
     double strike,
     double rate,
     double tau,
-    OptionType option_type)
+    OptionType option_type,
+    ExerciseStyle exercise_style)
 {
     if (option_type == OptionType::Put) {
-        return strike * std::exp(-rate * tau);
+        const double continuation = strike * std::exp(-rate * tau);
+
+        if (exercise_style == ExerciseStyle::American) {
+            return std::max(strike, continuation);
+        }
+
+        return continuation;
     }
 
     return 0.0;
@@ -84,11 +98,20 @@ double upper_boundary(
     double rate,
     double x_max,
     double tau,
-    OptionType option_type)
+    OptionType option_type,
+    ExerciseStyle exercise_style)
 {
     if (option_type == OptionType::Call) {
         const double stock_max = strike * std::exp(x_max);
-        return std::max(stock_max - strike * std::exp(-rate * tau), 0.0);
+        const double continuation = std::max(
+            stock_max - strike * std::exp(-rate * tau), 0.0);
+
+        if (exercise_style == ExerciseStyle::American) {
+            const double intrinsic = std::max(stock_max - strike, 0.0);
+            return std::max(intrinsic, continuation);
+        }
+
+        return continuation;
     }
 
     return 0.0;
@@ -131,6 +154,77 @@ std::vector<double> solve_tridiagonal(
     return solution;
 }
 
+std::vector<double> solve_psor(
+    const std::vector<double>& lower,
+    const std::vector<double>& diagonal,
+    const std::vector<double>& upper,
+    const std::vector<double>& rhs,
+    const std::vector<double>& obstacle,
+    std::vector<double> solution)
+{
+    constexpr double omega = 1.2;
+    constexpr double tolerance = 1e-10;
+    constexpr std::size_t max_iterations = 10000;
+
+    const std::size_t n = diagonal.size();
+
+    if (rhs.size() != n || obstacle.size() != n ||
+        solution.size() != n || lower.size() != n ||
+        upper.size() != n) {
+        throw std::invalid_argument(
+            "Inconsistent dimensions in PSOR system.");
+    }
+
+    for (std::size_t i = 0; i < n; ++i) {
+        if (!std::isfinite(diagonal[i]) || diagonal[i] <= 0.0) {
+            throw std::runtime_error(
+                "Invalid diagonal coefficient in PSOR system.");
+        }
+
+        solution[i] = std::max(solution[i], obstacle[i]);
+    }
+
+    for (std::size_t iteration = 0;
+         iteration < max_iterations; ++iteration) {
+
+        double max_change = 0.0;
+        double max_solution = 0.0;
+
+        for (std::size_t i = 0; i < n; ++i) {
+            double value = rhs[i];
+
+            if (i > 0) {
+                value -= lower[i] * solution[i - 1];
+            }
+
+            if (i + 1 < n) {
+                value -= upper[i] * solution[i + 1];
+            }
+
+            value /= diagonal[i];
+
+            const double updated = std::max(
+                obstacle[i],
+                solution[i] + omega * (value - solution[i]));
+
+            max_change = std::max(
+                max_change, std::abs(updated - solution[i]));
+
+            solution[i] = updated;
+
+            max_solution = std::max(
+                max_solution, std::abs(solution[i]));
+        }
+
+        if (max_change <= tolerance * (1.0 + max_solution)) {
+            return solution;
+        }
+    }
+
+    throw std::runtime_error(
+        "PSOR solver failed to converge.");
+}
+
 } // namespace
 
 FiniteDifferenceResult finite_difference_price(
@@ -142,11 +236,13 @@ FiniteDifferenceResult finite_difference_price(
     OptionType option_type,
     FiniteDifferenceScheme scheme,
     std::size_t log_price_steps,
-    std::size_t time_steps)
+    std::size_t time_steps,
+    ExerciseStyle exercise_style)
 {
     validate_inputs(
         spot, strike, rate, volatility, maturity,
-        option_type, scheme, log_price_steps, time_steps);
+        option_type, scheme, log_price_steps, time_steps,
+        exercise_style);
 
     const double sigma_squared = volatility * volatility;
 
@@ -270,15 +366,15 @@ FiniteDifferenceResult finite_difference_price(
         const double tau_old = static_cast<double>(n) * dt;
         const double tau_new = static_cast<double>(n + 1) * dt;
 
-        const double old_left =
-            lower_boundary(strike, rate, tau_old, option_type);
-        const double old_right =
-            upper_boundary(strike, rate, x_max, tau_old, option_type);
+        const double old_left = lower_boundary(
+            strike, rate, tau_old, option_type, exercise_style);
+        const double old_right = upper_boundary(
+            strike, rate, x_max, tau_old, option_type, exercise_style);
 
-        const double new_left =
-            lower_boundary(strike, rate, tau_new, option_type);
-        const double new_right =
-            upper_boundary(strike, rate, x_max, tau_new, option_type);
+        const double new_left = lower_boundary(
+            strike, rate, tau_new, option_type, exercise_style);
+        const double new_right = upper_boundary(
+            strike, rate, x_max, tau_new, option_type, exercise_style);
 
         values.front() = old_left;
         values.back() = old_right;
@@ -287,10 +383,21 @@ FiniteDifferenceResult finite_difference_price(
             std::vector<double> next_values = values;
 
             for (std::size_t j = 1; j < log_price_steps; ++j) {
-                next_values[j] =
+                const double continuation =
                     explicit_lower * values[j - 1] +
                     explicit_middle * values[j] +
                     explicit_upper * values[j + 1];
+
+                if (exercise_style == ExerciseStyle::American) {
+                    const double x = x_min + static_cast<double>(j) * dx;
+                    const double stock = strike * std::exp(x);
+
+                    next_values[j] = std::max(
+                        continuation,
+                        payoff(stock, strike, option_type));
+                } else {
+                    next_values[j] = continuation;
+                }
             }
 
             next_values.front() = new_left;
@@ -320,8 +427,28 @@ FiniteDifferenceResult finite_difference_price(
                     0.5 * dt * upper_coefficient * new_right;
             }
 
-            const std::vector<double> solution =
-                solve_tridiagonal(lower, diagonal, upper, rhs);
+            std::vector<double> solution;
+
+            if (exercise_style == ExerciseStyle::American) {
+                std::vector<double> obstacle(interior_size);
+                std::vector<double> initial_guess(interior_size);
+
+                for (std::size_t j = 1; j < log_price_steps; ++j) {
+                    const std::size_t i = j - 1;
+                    const double x = x_min + static_cast<double>(j) * dx;
+                    const double stock = strike * std::exp(x);
+
+                    obstacle[i] = payoff(stock, strike, option_type);
+                    initial_guess[i] = std::max(values[j], obstacle[i]);
+                }
+
+                solution = solve_psor(
+                    lower, diagonal, upper, rhs,
+                    obstacle, initial_guess);
+            } else {
+                solution = solve_tridiagonal(
+                    lower, diagonal, upper, rhs);
+            }
 
             for (std::size_t j = 1; j < log_price_steps; ++j) {
                 values[j] = solution[j - 1];

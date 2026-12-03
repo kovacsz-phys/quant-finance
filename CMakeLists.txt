@@ -127,6 +127,15 @@ target_link_libraries(finite_difference_convergence
     PRIVATE quant_finance
 )
 
+# American finite-difference convergence analysis
+add_executable(american_finite_difference
+    examples/american_finite_difference.cpp
+)
+
+target_link_libraries(american_finite_difference
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 

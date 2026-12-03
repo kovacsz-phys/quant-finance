@@ -712,6 +712,97 @@ The convergence experiments generate separate plots for call and put options:
 
 The plots compare all three numerical schemes against a second-order reference convergence line.
 
+## 16. American Option Pricing using Finite Differences
+
+The finite-difference engine also supports American-style options, incorporating the early-exercise feature into the numerical solution.
+
+Unlike European options, American options can be exercised before maturity. This introduces an early-exercise constraint into the Black–Scholes PDE problem.
+
+### Early-Exercise Constraint
+
+At each time step, the option value must be at least as large as its immediate exercise value:
+
+\[
+V(S,t) \geq \max(S-K,0)
+\]
+
+for calls, and
+
+\[
+V(S,t) \geq \max(K-S,0)
+\]
+
+for puts.
+
+For the Explicit Euler scheme, the constraint is enforced by taking the maximum of the continuation value and the intrinsic value at each grid point.
+
+For Implicit Euler and Crank–Nicolson, the resulting linear complementarity problem is solved using Projected Successive Over-Relaxation (PSOR).
+
+### PSOR Solver
+
+The PSOR implementation incorporates the early-exercise constraint directly into the iterative solution.
+
+The solver uses:
+- An over-relaxation parameter of 1.2
+- A convergence tolerance of \(10^{-10}\)
+- A maximum of 10,000 iterations
+- Projection onto the intrinsic-value constraint during each iteration
+
+The European-option implementation continues to use the Thomas algorithm for solving tridiagonal systems.
+
+### Implementation Features
+
+- American call and put pricing
+- Early-exercise constraint at every time step
+- Explicit Euler, Implicit Euler and Crank–Nicolson schemes
+- PSOR solver for implicit American-option pricing
+- Exercise-style-dependent boundary conditions
+- Comparison against American CRR binomial prices
+
+### Numerical Convergence Analysis
+
+The implementation was validated against American CRR binomial prices using 2,000 time steps.
+
+The experiment used the following parameters:
+
+| Parameter | Value |
+|---|---:|
+| Initial asset price | 100 |
+| Strike price | 100 |
+| Risk-free interest rate | 5% |
+| Volatility | 20% |
+| Time to maturity | 1 year |
+
+The reference prices from the 2,000-step American CRR model were:
+
+| Option | CRR Reference Price |
+|---|---:|
+| American call | 10.44958378 |
+| American put | 6.08998995 |
+
+The finite-difference grids were refined from 50 to 400 spatial steps, with the number of time steps increasing proportionally to the square of the spatial grid size.
+
+#### Absolute Pricing Errors at 400 Spatial Steps
+
+| Scheme | Call Error | Put Error |
+|---|---:|---:|
+| Explicit Euler | 0.00119217 | 0.00220396 |
+| Implicit Euler | 0.00142503 | 0.00256892 |
+| Crank–Nicolson | 0.00128899 | 0.00238855 |
+
+All three schemes show decreasing pricing errors under the combined spatial and temporal grid refinement.
+
+The American call price also agrees with the European Black–Scholes call price, as expected for a non-dividend-paying underlying asset with a positive interest rate.
+
+#### Convergence Plots
+
+The following plots compare the finite-difference prices and absolute errors against the American CRR reference:
+
+- `american_finite_difference_call_convergence.png`
+- `american_finite_difference_call_error.png`
+- `american_finite_difference_put_convergence.png`
+- `american_finite_difference_put_error.png`
+
 ## Technology Stack
 
 | Technology | Purpose |
@@ -780,7 +871,9 @@ quant-finance/
 │   ├── plot_asian_comparison.py
 │   ├── plot_asian_control_variate.py
 │   ├── finite_difference_convergence.cpp
-│   └── plot_finite_difference.py
+│   ├── plot_finite_difference.py
+│   ├── american_finite_difference.cpp
+│   └── plot_american_finite_difference.py
 ├── binomial_convergence.png
 ├── monte_carlo_convergence.png
 ├── monte_carlo_call_comparison.png
@@ -800,7 +893,11 @@ quant-finance/
 ├── asian_put_cv_variance_reduction.png
 ├── asian_put_cv_runtime.png
 ├── finite_difference_call_convergence.png
-└── finite_difference_put_convergence.png
+├── finite_difference_put_convergence.png
+├── american_finite_difference_call_convergence.png
+├── american_finite_difference_call_error.png
+├── american_finite_difference_put_convergence.png
+└── american_finite_difference_put_error.png
 ```
 
 The `build/` and `build-native/` directories contain generated build files and are excluded from version control.
@@ -865,7 +962,7 @@ Run the complete test suite:
 ```bash
 ctest --test-dir build --output-on-failure
 ```
-The current test suite contains **133 tests** covering:
+The current test suite contains **136 tests** covering:
 
 - Black–Scholes call and put pricing
 - Option Greeks and finite-difference verification
@@ -891,10 +988,12 @@ The current test suite contains **133 tests** covering:
 - Barrier option antithetic variates and reproducibility
 - Explicit Euler, Implicit Euler and Crank–Nicolson finite-difference pricing
 - Finite-difference convergence towards Black–Scholes prices
+- American finite-difference call and put pricing
+- American early-exercise constraints and comparison against CRR binomial prices
 - Explicit Euler stability and invalid input handling
 - Input validation and error handling across pricing models
 
-**All 133 tests pass successfully.**
+**All 136 tests pass successfully.**
 
 ## Performance Benchmarking
 
@@ -982,6 +1081,12 @@ Run the finite-difference convergence analysis:
 ./build-native/finite_difference_convergence
 ```
 
+Run the American finite-difference convergence analysis:
+
+```bash
+./build/american_finite_difference
+```
+
 ### Plotting results
 
 Create and activate a Python virtual environment:
@@ -1028,6 +1133,11 @@ Generate the finite-difference convergence plots:
 
 ```bash
 python examples/plot_finite_difference.py
+```
+Generate the American finite-difference convergence plots:
+
+```bash
+python examples/plot_american_finite_difference.py
 ```
 
 The `-march=native` option enables processor-specific optimizations. Such binaries may not be portable to older or different processor architectures.

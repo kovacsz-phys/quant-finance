@@ -31,7 +31,8 @@ FiniteDifferenceResult finite_difference_price(
     OptionType option_type,
     FiniteDifferenceScheme scheme,
     std::size_t log_price_steps,
-    std::size_t time_steps
+    std::size_t time_steps,
+    ExerciseStyle exercise_style = ExerciseStyle::European
 );
 
 } // namespace quant

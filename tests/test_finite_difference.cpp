@@ -20,6 +20,7 @@ constexpr std::size_t time_steps = 2000;
 
 using quant::FiniteDifferenceScheme;
 using quant::OptionType;
+using quant::ExerciseStyle;
 
 TEST(FiniteDifferenceTest, ExplicitEulerCallMatchesBlackScholes)
 {
@@ -235,6 +236,78 @@ TEST(FiniteDifferenceTest, AllSchemesConvergeUnderGridRefinement)
             previous_call_error = call_error;
             previous_put_error = put_error;
         }
+    }
+}
+
+TEST(FiniteDifferenceTest, AmericanPutMatchesCRRBinomial)
+{
+    constexpr std::array<FiniteDifferenceScheme, 3> schemes = {
+        FiniteDifferenceScheme::ExplicitEuler,
+        FiniteDifferenceScheme::ImplicitEuler,
+        FiniteDifferenceScheme::CrankNicolson
+    };
+
+    const double reference = quant::crr_binomial_price(
+        spot, strike, rate, volatility, maturity,
+        1000, OptionType::Put, ExerciseStyle::American);
+
+    for (const auto scheme : schemes) {
+        const auto result = quant::finite_difference_price(
+            spot, strike, rate, volatility, maturity,
+            OptionType::Put, scheme,
+            log_price_steps, time_steps,
+            ExerciseStyle::American);
+
+        EXPECT_NEAR(result.price, reference, 0.20)
+            << "Scheme: " << static_cast<int>(scheme);
+    }
+}
+
+TEST(FiniteDifferenceTest, AmericanCallMatchesEuropeanCall)
+{
+    constexpr std::array<FiniteDifferenceScheme, 3> schemes = {
+        FiniteDifferenceScheme::ExplicitEuler,
+        FiniteDifferenceScheme::ImplicitEuler,
+        FiniteDifferenceScheme::CrankNicolson
+    };
+
+    const double reference = quant::black_scholes_call(
+        spot, strike, rate, volatility, maturity);
+
+    for (const auto scheme : schemes) {
+        const auto result = quant::finite_difference_price(
+            spot, strike, rate, volatility, maturity,
+            OptionType::Call, scheme,
+            log_price_steps, time_steps,
+            ExerciseStyle::American);
+
+        EXPECT_NEAR(result.price, reference, 0.20)
+            << "Scheme: " << static_cast<int>(scheme);
+    }
+}
+
+TEST(FiniteDifferenceTest, AmericanPutIsNotCheaperThanEuropeanPut)
+{
+    constexpr std::array<FiniteDifferenceScheme, 3> schemes = {
+        FiniteDifferenceScheme::ExplicitEuler,
+        FiniteDifferenceScheme::ImplicitEuler,
+        FiniteDifferenceScheme::CrankNicolson
+    };
+
+    for (const auto scheme : schemes) {
+        const auto european = quant::finite_difference_price(
+            spot, strike, rate, volatility, maturity,
+            OptionType::Put, scheme,
+            log_price_steps, time_steps);
+
+        const auto american = quant::finite_difference_price(
+            spot, strike, rate, volatility, maturity,
+            OptionType::Put, scheme,
+            log_price_steps, time_steps,
+            ExerciseStyle::American);
+
+        EXPECT_GE(american.price, european.price - 1e-8)
+            << "Scheme: " << static_cast<int>(scheme);
     }
 }
 
