@@ -21,6 +21,9 @@ add_library(quant_finance
     src/asian.cpp
     src/barrier.cpp
     src/finite_difference.cpp
+    src/volatility_surface.cpp
+    src/local_volatility.cpp
+    src/local_volatility_monte_carlo.cpp
 )
 
 target_include_directories(quant_finance
@@ -153,6 +156,9 @@ if(BUILD_TESTING)
     tests/test_asian.cpp
     tests/test_barrier.cpp
     tests/test_finite_difference.cpp
+    tests/test_volatility_surface.cpp
+    tests/test_local_volatility.cpp
+    tests/test_local_volatility_monte_carlo.cpp
     )
 
     target_link_libraries(quant_finance_tests
