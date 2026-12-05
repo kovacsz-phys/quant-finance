@@ -18,6 +18,9 @@ add_library(quant_finance
     src/binomial_direct.cpp
     src/monte_carlo.cpp
     src/gbm.cpp
+    src/heston.cpp
+    src/heston_monte_carlo.cpp
+    src/heston_analytical.cpp
     src/asian.cpp
     src/barrier.cpp
     src/finite_difference.cpp
@@ -73,6 +76,15 @@ add_executable(monte_carlo_convergence
 )
 
 target_link_libraries(monte_carlo_convergence
+    PRIVATE quant_finance
+)
+
+# Heston stochastic-volatility convergence analysis
+add_executable(heston_convergence
+    examples/heston_convergence.cpp
+)
+
+target_link_libraries(heston_convergence
     PRIVATE quant_finance
 )
 
@@ -153,6 +165,9 @@ if(BUILD_TESTING)
     tests/test_binomial.cpp
     tests/test_monte_carlo.cpp
     tests/test_gbm.cpp
+    tests/test_heston.cpp
+    tests/test_heston_monte_carlo.cpp
+    tests/test_heston_analytical.cpp
     tests/test_asian.cpp
     tests/test_barrier.cpp
     tests/test_finite_difference.cpp
