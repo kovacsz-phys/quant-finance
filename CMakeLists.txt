@@ -27,6 +27,9 @@ add_library(quant_finance
     src/volatility_surface.cpp
     src/local_volatility.cpp
     src/local_volatility_monte_carlo.cpp
+    src/sabr.cpp
+    src/sabr_implied_volatility.cpp
+    src/sabr_calibration.cpp
 )
 
 target_include_directories(quant_finance
@@ -85,6 +88,15 @@ add_executable(heston_convergence
 )
 
 target_link_libraries(heston_convergence
+    PRIVATE quant_finance
+)
+
+# SABR volatility smile calibration example
+add_executable(sabr_calibration
+    examples/sabr_calibration.cpp
+)
+
+target_link_libraries(sabr_calibration
     PRIVATE quant_finance
 )
 
@@ -174,6 +186,7 @@ if(BUILD_TESTING)
     tests/test_volatility_surface.cpp
     tests/test_local_volatility.cpp
     tests/test_local_volatility_monte_carlo.cpp
+    tests/test_sabr.cpp
     )
 
     target_link_libraries(quant_finance_tests

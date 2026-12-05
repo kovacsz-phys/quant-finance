@@ -954,6 +954,84 @@ The experiment generates the following plots:
 
 The plots illustrate pricing convergence, absolute errors, statistical uncertainty and computational cost as the number of time steps increases.
 
+## 18. SABR Stochastic Volatility Model
+
+The library implements the Stochastic Alpha Beta Rho (SABR) model, a stochastic-volatility framework commonly used to model forward-price dynamics and volatility smiles.
+
+### Model Dynamics
+
+The SABR model is described by two coupled stochastic differential equations:
+
+\[
+dF_t = \alpha_t F_t^\beta\,dW_t^F
+\]
+
+\[
+d\alpha_t = \nu\alpha_t\,dW_t^\alpha
+\]
+
+with correlated Brownian motions:
+
+\[
+dW_t^F\,dW_t^\alpha = \rho\,dt
+\]
+
+where:
+
+| Parameter | Description |
+|---|---|
+| \(F_t\) | Forward price |
+| \(\alpha_t\) | Instantaneous volatility scale |
+| \(\beta\) | Elasticity parameter |
+| \(\rho\) | Correlation between Brownian motions |
+| \(\nu\) | Volatility of volatility |
+
+### Stochastic Path Simulation
+
+The implementation simulates forward-price and volatility paths using correlated Gaussian increments.
+
+Features include:
+
+- Log-Euler evolution of the forward when \(\beta=1\)
+- Euler evolution for other beta values
+- Projection to non-negative forward values when \(\beta>0\)
+- Log-Euler evolution of the volatility process
+- Correlated Brownian increments
+- Reproducible simulations using configurable random seeds
+- Input and parameter validation
+
+For \(\beta=0\), the normal SABR model permits negative forward values.
+
+### Hagan Implied-Volatility Approximation
+
+The library implements Hagan's asymptotic implied-volatility approximations.
+
+- Lognormal SABR approximation for \(\beta>0\)
+- Normal SABR approximation for \(\beta=0\)
+- Stable treatment of the \(z/x(z)\) expression near at-the-money
+- Input and parameter validation
+
+### Implied-Volatility Smile Generation
+
+The library provides functions to generate complete lognormal and normal SABR volatility smiles from vectors of strikes. The output preserves the input strike ordering.
+
+### SABR Parameter Calibration
+
+The calibration routine estimates \(\alpha\), \(\rho\) and \(\nu\) from market implied volatilities while keeping \(\beta\) fixed.
+
+The implementation uses bounded Nelder–Mead simplex optimization. The objective function is the root mean squared error between model and market implied volatilities.
+
+Features include:
+
+- Bounded optimization of \(\alpha\), \(\rho\) and \(\nu\)
+- Fixed-\(\beta\) calibration
+- Configurable iteration limit and convergence tolerance
+- Root mean squared calibration error
+- Iteration count and convergence status
+- Parameter-bound and input validation
+
+The `sabr_calibration` example generates a synthetic market volatility smile from known SABR parameters and calibrates the model from a different initial guess. This demonstrates parameter recovery and calibration accuracy.
+
 ## Technology Stack
 
 | Technology | Purpose |
@@ -971,87 +1049,85 @@ The plots illustrate pricing convergence, absolute errors, statistical uncertain
 
 ```text
 quant-finance/
-├── CMakeLists.txt
-├── README.md
-├── include/
-│   └── quant/
-│       ├── black_scholes.hpp
-│       ├── greeks.hpp
-│       ├── implied_volatility.hpp
-│       ├── binomial.hpp
-│       ├── monte_carlo.hpp
-│       ├── gbm.hpp
-│       ├── asian.hpp
-│       ├── barrier.hpp
-│       └── finite_difference.hpp
+├── include/quant/
+│   ├── asian.hpp
+│   ├── barrier.hpp
+│   ├── binomial.hpp
+│   ├── black_scholes.hpp
+│   ├── finite_difference.hpp
+│   ├── gbm.hpp
+│   ├── greeks.hpp
+│   ├── heston.hpp
+│   ├── heston_analytical.hpp
+│   ├── heston_monte_carlo.hpp
+│   ├── implied_volatility.hpp
+│   ├── local_volatility.hpp
+│   ├── local_volatility_monte_carlo.hpp
+│   ├── monte_carlo.hpp
+│   ├── sabr.hpp
+│   ├── sabr_calibration.hpp
+│   └── volatility_surface.hpp
 ├── src/
-│   ├── black_scholes.cpp
-│   ├── greeks.cpp
-│   ├── implied_volatility.cpp
-│   ├── binomial.cpp
-│   ├── binomial_direct.cpp
-│   ├── monte_carlo.cpp
-│   ├── gbm.cpp
 │   ├── asian.cpp
 │   ├── barrier.cpp
+│   ├── binomial.cpp
+│   ├── binomial_direct.cpp
+│   ├── black_scholes.cpp
 │   ├── finite_difference.cpp
-│   └── main.cpp
+│   ├── gbm.cpp
+│   ├── greeks.cpp
+│   ├── heston.cpp
+│   ├── heston_analytical.cpp
+│   ├── heston_monte_carlo.cpp
+│   ├── implied_volatility.cpp
+│   ├── local_volatility.cpp
+│   ├── local_volatility_monte_carlo.cpp
+│   ├── main.cpp
+│   ├── monte_carlo.cpp
+│   ├── sabr.cpp
+│   ├── sabr_calibration.cpp
+│   ├── sabr_implied_volatility.cpp
+│   └── volatility_surface.cpp
 ├── tests/
-│   ├── test_black_scholes.cpp
-│   ├── test_greeks.cpp
-│   ├── test_implied_volatility.cpp
-│   ├── test_binomial.cpp
-│   ├── test_monte_carlo.cpp
-│   ├── test_gbm.cpp
 │   ├── test_asian.cpp
 │   ├── test_barrier.cpp
-│   └── test_finite_difference.cpp
+│   ├── test_binomial.cpp
+│   ├── test_black_scholes.cpp
+│   ├── test_finite_difference.cpp
+│   ├── test_gbm.cpp
+│   ├── test_greeks.cpp
+│   ├── test_heston.cpp
+│   ├── test_heston_analytical.cpp
+│   ├── test_heston_monte_carlo.cpp
+│   ├── test_implied_volatility.cpp
+│   ├── test_local_volatility.cpp
+│   ├── test_local_volatility_monte_carlo.cpp
+│   ├── test_monte_carlo.cpp
+│   ├── test_sabr.cpp
+│   └── test_volatility_surface.cpp
 ├── examples/
-│   ├── binomial_convergence.cpp
-│   ├── binomial_benchmark.cpp
-│   ├── binomial_comparison.cpp
-│   ├── monte_carlo_convergence.cpp
-│   ├── monte_carlo_variance_reduction.cpp
-│   ├── monte_carlo_comparison.cpp
-│   ├── gbm_statistics.cpp
+│   ├── american_finite_difference.cpp
 │   ├── asian_comparison.cpp
 │   ├── asian_control_variate.cpp
-│   ├── plot_convergence.py
-│   ├── plot_monte_carlo.py
-│   ├── plot_monte_carlo_comparison.py
+│   ├── binomial_benchmark.cpp
+│   ├── binomial_comparison.cpp
+│   ├── binomial_convergence.cpp
+│   ├── finite_difference_convergence.cpp
+│   ├── gbm_statistics.cpp
+│   ├── heston_convergence.cpp
+│   ├── monte_carlo_comparison.cpp
+│   ├── monte_carlo_convergence.cpp
+│   ├── monte_carlo_variance_reduction.cpp
+│   ├── plot_american_finite_difference.py
 │   ├── plot_asian_comparison.py
 │   ├── plot_asian_control_variate.py
-│   ├── finite_difference_convergence.cpp
+│   ├── plot_convergence.py
 │   ├── plot_finite_difference.py
-│   ├── american_finite_difference.cpp
-│   └── plot_american_finite_difference.py
-├── binomial_convergence.png
-├── monte_carlo_convergence.png
-├── monte_carlo_call_comparison.png
-├── monte_carlo_put_comparison.png
-├── monte_carlo_variance_reduction.png
-├── monte_carlo_speedup.png
-├── asian_call_convergence.png
-├── asian_call_standard_error.png
-├── asian_call_performance.png
-├── asian_call_cv_standard_error.png
-├── asian_call_cv_variance_reduction.png
-├── asian_call_cv_runtime.png
-├── asian_put_convergence.png
-├── asian_put_standard_error.png
-├── asian_put_performance.png
-├── asian_put_cv_standard_error.png
-├── asian_put_cv_variance_reduction.png
-├── asian_put_cv_runtime.png
-├── finite_difference_call_convergence.png
-├── finite_difference_put_convergence.png
-├── american_finite_difference_call_convergence.png
-├── american_finite_difference_call_error.png
-├── american_finite_difference_put_convergence.png
-└── american_finite_difference_put_error.png
+│   ├── plot_heston_convergence.py
+│   ├── plot_monte_carlo.py
+│   ├── plot_monte_carlo_comparison.py
+│   └── sabr_calibration.cpp
 ```
-
-The `build/` and `build-native/` directories contain generated build files and are excluded from version control.
 
 ## Requirements
 
@@ -1113,7 +1189,7 @@ Run the complete test suite:
 ```bash
 ctest --test-dir build --output-on-failure
 ```
-The current test suite contains **227 tests** covering:
+The current test suite contains **277 tests** covering:
 
 - Black–Scholes call and put pricing
 - Option Greeks and finite-difference verification
@@ -1134,6 +1210,11 @@ The current test suite contains **227 tests** covering:
 - Heston antithetic variates and statistical validation
 - Analytical Heston characteristic-function pricing
 - Heston pricing convergence and numerical validation
+- SABR stochastic path simulation and correlated Brownian increments
+- Hagan lognormal and normal implied-volatility approximations
+- SABR lognormal and normal volatility smile generation
+- SABR parameter calibration and synthetic parameter recovery
+- SABR calibration parameter bounds and iteration-limit handling
 - Statistical validation of GBM terminal-price mean and variance
 - Arithmetic and geometric Asian option pricing
 - Analytical geometric Asian option pricing
@@ -1149,7 +1230,7 @@ The current test suite contains **227 tests** covering:
 - Explicit Euler stability and invalid input handling
 - Input validation and error handling across pricing models
 
-**All 227 tests pass successfully.**
+**All 277 tests pass successfully.**
 
 ## Performance Benchmarking
 
@@ -1257,6 +1338,22 @@ Generate the Heston convergence plots:
 
 The experiment generates four plots comparing Monte Carlo results against analytical Heston reference prices.
 
+### SABR calibration experiment
+
+Run the SABR calibration example:
+
+```bash
+./build/sabr_calibration
+```
+The example generates a synthetic lognormal SABR volatility smile using known model parameters. It then calibrates \(\alpha\), \(\rho\) and \(\nu\), keeping \(\beta\) fixed.
+
+The output reports:
+- Calibration convergence status
+- Number of optimization iterations
+- Root mean squared calibration error
+- Market and calibrated implied volatilities
+- Absolute volatility errors
+The example demonstrates recovery of the parameters used to generate the synthetic market smile.
 
 ### Plotting results
 
