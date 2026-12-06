@@ -31,6 +31,7 @@ add_library(quant_finance
     src/sabr_implied_volatility.cpp
     src/sabr_calibration.cpp
     src/vasicek.cpp
+    src/cir.cpp
 )
 
 target_include_directories(quant_finance
@@ -189,6 +190,7 @@ if(BUILD_TESTING)
     tests/test_local_volatility_monte_carlo.cpp
     tests/test_sabr.cpp
     tests/test_vasicek.cpp
+    tests/test_cir.cpp
     )
 
     target_link_libraries(quant_finance_tests

@@ -1032,6 +1032,176 @@ Features include:
 
 The `sabr_calibration` example generates a synthetic market volatility smile from known SABR parameters and calibrates the model from a different initial guess. This demonstrates parameter recovery and calibration accuracy.
 
+## 19. Vasicek Interest Rate Model
+
+The library implements the Vasicek model for the evolution of the short-term interest rate:
+
+\[
+dr_t = \kappa(\theta-r_t)\,dt+\sigma\,dW_t,
+\]
+
+where \(\kappa>0\) is the mean-reversion speed, \(\theta\) is the long-run mean rate, and \(\sigma\) is the short-rate volatility.
+
+### Exact Gaussian Simulation
+
+The Vasicek process has an exact Gaussian transition distribution. For a time step \(\Delta t\),
+
+\[
+r_{t+\Delta t}
+=
+\theta+(r_t-\theta)e^{-\kappa\Delta t}
++
+\sigma\sqrt{\frac{1-e^{-2\kappa\Delta t}}{2\kappa}}\,Z,
+\]
+
+where \(Z\) is a standard normal random variable.
+
+The implementation uses this exact transition rather than a discretized Euler scheme. It also supports the deterministic zero-volatility case and reproducible simulations using a configurable random seed.
+
+### Analytical Moments and Bond Pricing
+
+The expected short rate is
+
+\[
+\mathbb{E}[r_t]
+=
+\theta+(r_0-\theta)e^{-\kappa t},
+\]
+
+and its variance is
+
+\[
+\operatorname{Var}(r_t)
+=
+\frac{\sigma^2}{2\kappa}
+\left(1-e^{-2\kappa t}\right).
+\]
+
+The model also provides analytical zero-coupon bond pricing:
+
+\[
+P(0,T)=A(T)e^{-B(T)r_0},
+\]
+
+with
+
+\[
+B(T)=\frac{1-e^{-\kappa T}}{\kappa},
+\]
+
+\[
+A(T)=
+\exp\left[
+\left(\theta-\frac{\sigma^2}{2\kappa^2}\right)
+(B(T)-T)
+-\frac{\sigma^2 B(T)^2}{4\kappa}
+\right].
+\]
+
+The implementation validates model parameters, initial rates, and time inputs.
+
+## 20. CIR Interest Rate Model
+
+The Cox–Ingersoll–Ross (CIR) model extends the Vasicek model by making the diffusion coefficient depend on the square root of the short rate:
+
+\[
+dr_t=\kappa(\theta-r_t)\,dt+\sigma\sqrt{r_t}\,dW_t.
+\]
+
+Here, \(\kappa>0\) is the mean-reversion speed, \(\theta>0\) is the long-run rate, and \(\sigma\geq0\) controls the volatility.
+
+### Exact Noncentral Chi-Square Simulation
+
+The CIR process has an exact transition distribution that can be expressed using a scaled noncentral chi-square random variable:
+
+\[
+r_{t+\Delta t}=cX,
+\qquad
+X\sim\chi'^2_{\nu}(\lambda),
+\]
+
+where
+
+\[
+c=\frac{\sigma^2(1-e^{-\kappa\Delta t})}{4\kappa},
+\qquad
+\nu=\frac{4\kappa\theta}{\sigma^2},
+\]
+
+and
+
+\[
+\lambda=
+\frac{4\kappa e^{-\kappa\Delta t}r_t}
+{\sigma^2(1-e^{-\kappa\Delta t})}.
+\]
+
+The noncentral chi-square distribution is sampled using a Poisson–Gamma mixture. This provides exact transitions without introducing the discretization bias associated with a basic Euler scheme.
+
+### Positivity and the Feller Condition
+
+The Feller condition is
+
+\[
+2\kappa\theta\geq\sigma^2.
+\]
+
+When this condition holds and the initial rate is positive, the process remains strictly positive. When it is violated, the process remains nonnegative but may reach zero.
+
+The library provides a function to check the Feller condition and supports a zero initial rate.
+
+### Analytical Moments and Bond Pricing
+
+The expected short rate is
+
+\[
+\mathbb{E}[r_t]
+=
+\theta+(r_0-\theta)e^{-\kappa t},
+\]
+
+and the variance is
+
+\[
+\operatorname{Var}(r_t)
+=
+\frac{r_0\sigma^2}{\kappa}e^{-\kappa t}
+\left(1-e^{-\kappa t}\right)
++
+\frac{\theta\sigma^2}{2\kappa}
+\left(1-e^{-\kappa t}\right)^2.
+\]
+
+The CIR model also supports analytical zero-coupon bond pricing:
+
+\[
+P(0,T)=A(T)e^{-B(T)r_0},
+\]
+
+where
+
+\[
+\gamma=\sqrt{\kappa^2+2\sigma^2},
+\]
+
+\[
+B(T)=
+\frac{2(1-e^{-\gamma T})}
+{(\gamma+\kappa)(1-e^{-\gamma T})+2\gamma e^{-\gamma T}},
+\]
+
+and
+
+\[
+A(T)=
+\left[
+\frac{2\gamma e^{(\kappa+\gamma)T/2}}
+{(\gamma+\kappa)(e^{\gamma T}-1)+2\gamma}
+\right]^{2\kappa\theta/\sigma^2}.
+\]
+
+The zero-volatility case is handled using its deterministic limit. Input validation covers model parameters, initial rates, simulation settings, and bond maturities.
+
 ## Technology Stack
 
 | Technology | Purpose |
@@ -1054,6 +1224,7 @@ quant-finance/
 │   ├── barrier.hpp
 │   ├── binomial.hpp
 │   ├── black_scholes.hpp
+│   ├── cir.hpp
 │   ├── finite_difference.hpp
 │   ├── gbm.hpp
 │   ├── greeks.hpp
@@ -1066,6 +1237,7 @@ quant-finance/
 │   ├── monte_carlo.hpp
 │   ├── sabr.hpp
 │   ├── sabr_calibration.hpp
+│   ├── vasicek.hpp
 │   └── volatility_surface.hpp
 ├── src/
 │   ├── asian.cpp
@@ -1073,6 +1245,7 @@ quant-finance/
 │   ├── binomial.cpp
 │   ├── binomial_direct.cpp
 │   ├── black_scholes.cpp
+│   ├── cir.cpp
 │   ├── finite_difference.cpp
 │   ├── gbm.cpp
 │   ├── greeks.cpp
@@ -1087,12 +1260,14 @@ quant-finance/
 │   ├── sabr.cpp
 │   ├── sabr_calibration.cpp
 │   ├── sabr_implied_volatility.cpp
+│   ├── vasicek.cpp
 │   └── volatility_surface.cpp
 ├── tests/
 │   ├── test_asian.cpp
 │   ├── test_barrier.cpp
 │   ├── test_binomial.cpp
 │   ├── test_black_scholes.cpp
+│   ├── test_cir.cpp
 │   ├── test_finite_difference.cpp
 │   ├── test_gbm.cpp
 │   ├── test_greeks.cpp
@@ -1104,6 +1279,7 @@ quant-finance/
 │   ├── test_local_volatility_monte_carlo.cpp
 │   ├── test_monte_carlo.cpp
 │   ├── test_sabr.cpp
+│   ├── test_vasicek.cpp
 │   └── test_volatility_surface.cpp
 ├── examples/
 │   ├── american_finite_difference.cpp
@@ -1189,7 +1365,7 @@ Run the complete test suite:
 ```bash
 ctest --test-dir build --output-on-failure
 ```
-The current test suite contains **277 tests** covering:
+The current test suite contains **344 tests** covering:
 
 - Black–Scholes call and put pricing
 - Option Greeks and finite-difference verification
@@ -1215,6 +1391,11 @@ The current test suite contains **277 tests** covering:
 - SABR lognormal and normal volatility smile generation
 - SABR parameter calibration and synthetic parameter recovery
 - SABR calibration parameter bounds and iteration-limit handling
+- Vasicek exact Gaussian short-rate path simulation and reproducibility
+- Vasicek analytical expected rate, variance, and zero-coupon bond pricing
+- CIR exact noncentral chi-square short-rate path simulation
+- CIR nonnegative rates, analytical moments, and zero-coupon bond pricing
+- CIR Feller condition checks and input validation
 - Statistical validation of GBM terminal-price mean and variance
 - Arithmetic and geometric Asian option pricing
 - Analytical geometric Asian option pricing
@@ -1230,7 +1411,7 @@ The current test suite contains **277 tests** covering:
 - Explicit Euler stability and invalid input handling
 - Input validation and error handling across pricing models
 
-**All 277 tests pass successfully.**
+**All 344 tests pass successfully.**
 
 ## Performance Benchmarking
 
