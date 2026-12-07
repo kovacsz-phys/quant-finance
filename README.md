@@ -1202,6 +1202,160 @@ A(T)=
 
 The zero-volatility case is handled using its deterministic limit. Input validation covers model parameters, initial rates, simulation settings, and bond maturities.
 
+## 21. Bond Analytics and Portfolio Risk
+
+The library provides additional tools for analysing fixed-income securities and measuring interest-rate risk. These functions complement the Vasicek and CIR short-rate models by providing general-purpose bond pricing, yield, duration, and convexity calculations.
+
+### Zero-Coupon Bond Yields
+
+Given the price \(P(0,T)\) of a zero-coupon bond with maturity \(T\), its continuously compounded yield is
+
+\[
+y(T)=-\frac{\ln P(0,T)}{T}.
+\]
+
+The function `zero_coupon_yield` calculates this yield from the bond maturity and price. It accepts negative yields but requires a strictly positive maturity and bond price.
+
+### Forward Interest Rates
+
+The continuously compounded forward rate between maturities \(T_1\) and \(T_2\), where \(T_2>T_1\), is
+
+\[
+f(T_1,T_2)
+=
+\frac{\ln P(0,T_1)-\ln P(0,T_2)}
+{T_2-T_1}.
+\]
+
+The instantaneous forward rate is defined as
+
+\[
+f(0,T)=-\frac{\partial \ln P(0,T)}{\partial T}.
+\]
+
+The library implements `forward_rate` and `instantaneous_forward_rate`. The latter estimates the derivative numerically using finite differences, with central differences where possible and a second-order forward difference near zero maturity.
+
+Both functions can be used with bond prices obtained from different term-structure models, including Vasicek and CIR.
+
+### Bond Pricing from Cash Flows
+
+A fixed-income instrument can be represented by a collection of cash flows:
+
+\[
+\{(t_i,C_i)\}_{i=1}^{N},
+\]
+
+where \(t_i\) is the payment time and \(C_i\) is the corresponding cash-flow amount.
+
+For a continuously compounded yield \(y\), the bond price is
+
+\[
+P(y)=\sum_{i=1}^{N} C_i e^{-yt_i}.
+\]
+
+The function `bond_price_from_yield` evaluates this expression. Cash-flow amounts must be nonnegative, while negative yields are permitted.
+
+### Duration
+
+Macaulay duration measures the present-value-weighted average time of the bond's cash flows:
+
+\[
+D_{\mathrm{Mac}}
+=
+\frac{\displaystyle\sum_{i=1}^{N}t_i C_i e^{-yt_i}}
+{\displaystyle P(y)}.
+\]
+
+For continuously compounded yields, modified duration is equal to Macaulay duration:
+
+\[
+D_{\mathrm{mod}}=D_{\mathrm{Mac}}.
+\]
+
+Duration provides a first-order measure of the sensitivity of a bond's price to changes in its yield:
+
+\[
+\frac{\Delta P}{P}\approx-D_{\mathrm{mod}}\Delta y.
+\]
+
+The functions `macaulay_duration` and `modified_duration` calculate these measures.
+
+### Convexity
+
+Convexity captures the second-order sensitivity of a bond's price to yield changes. Under continuous compounding, it is defined as
+
+\[
+\mathcal{C}
+=
+\frac{1}{P(y)}
+\sum_{i=1}^{N}t_i^2 C_i e^{-yt_i}.
+\]
+
+A second-order approximation to the relative price change is therefore
+
+\[
+\frac{\Delta P}{P}
+\approx
+-D_{\mathrm{mod}}\Delta y
++\frac{1}{2}\mathcal{C}(\Delta y)^2.
+\]
+
+The function `bond_convexity` calculates this measure.
+
+### Bond Portfolio Analytics
+
+A portfolio consists of multiple bond positions. Each position contains a bond's cash flows and a quantity representing the number of units held. Positive quantities represent long positions, while negative quantities represent short positions.
+
+For positions \(j=1,\ldots,M\), the portfolio value is
+
+\[
+P_{\mathrm{portfolio}}(y)
+=
+\sum_{j=1}^{M}q_jP_j(y),
+\]
+
+where \(q_j\) is the position quantity and \(P_j(y)\) is the individual bond price.
+
+Portfolio duration is calculated as the market-value-weighted average of the individual bond durations:
+
+\[
+D_{\mathrm{portfolio}}
+=
+\frac{\displaystyle\sum_{j=1}^{M}q_jP_jD_j}
+{\displaystyle P_{\mathrm{portfolio}}}.
+\]
+
+Similarly, portfolio convexity is
+
+\[
+\mathcal{C}_{\mathrm{portfolio}}
+=
+\frac{\displaystyle\sum_{j=1}^{M}q_jP_j\mathcal{C}_j}
+{\displaystyle P_{\mathrm{portfolio}}}.
+\]
+
+The implementation provides three functions:
+
+- `bond_portfolio_price`: calculates the total portfolio value.
+- `bond_portfolio_duration`: calculates market-value-weighted portfolio duration.
+- `bond_portfolio_convexity`: calculates market-value-weighted portfolio convexity.
+
+Short positions are supported. Duration and convexity calculations require a strictly positive total portfolio value so that the resulting risk measures are well-defined.
+
+### Input Validation
+
+The bond analytics and risk modules validate cash-flow times, cash-flow amounts, yields, maturities, bond prices, portfolio positions, and numerical results. Invalid inputs and non-finite calculations are rejected with exceptions.
+
+### Numerical Experiment
+
+Run `./build/bond_analytics` to compare Vasicek and CIR yield curves, calculate forward rates, and evaluate individual bond and portfolio risk.
+
+For the illustrative portfolio at a 4% continuously compounded yield:
+
+- Market value: 1485.367482
+- Duration: 4.915638 years
+- Convexity: 25.500345
+
 ## Technology Stack
 
 | Technology | Purpose |
@@ -1221,6 +1375,9 @@ The zero-volatility case is handled using its deterministic limit. Input validat
 quant-finance/
 ├── include/quant/
 │   ├── asian.hpp
+│   ├── bond_analytics.hpp
+│   ├── bond_portfolio.hpp
+│   ├── bond_risk.hpp
 │   ├── barrier.hpp
 │   ├── binomial.hpp
 │   ├── black_scholes.hpp
@@ -1241,6 +1398,9 @@ quant-finance/
 │   └── volatility_surface.hpp
 ├── src/
 │   ├── asian.cpp
+│   ├── bond_analytics.cpp
+│   ├── bond_portfolio.cpp
+│   ├── bond_risk.cpp
 │   ├── barrier.cpp
 │   ├── binomial.cpp
 │   ├── binomial_direct.cpp
@@ -1264,6 +1424,9 @@ quant-finance/
 │   └── volatility_surface.cpp
 ├── tests/
 │   ├── test_asian.cpp
+│   ├── test_bond_analytics.cpp
+│   ├── test_bond_portfolio.cpp
+│   ├── test_bond_risk.cpp
 │   ├── test_barrier.cpp
 │   ├── test_binomial.cpp
 │   ├── test_black_scholes.cpp
@@ -1302,7 +1465,8 @@ quant-finance/
 │   ├── plot_heston_convergence.py
 │   ├── plot_monte_carlo.py
 │   ├── plot_monte_carlo_comparison.py
-│   └── sabr_calibration.cpp
+│   ├── sabr_calibration.cpp
+│   └── bond_analytics.cpp.cpp
 ```
 
 ## Requirements
@@ -1365,7 +1529,7 @@ Run the complete test suite:
 ```bash
 ctest --test-dir build --output-on-failure
 ```
-The current test suite contains **344 tests** covering:
+The current test suite contains **391 tests** covering:
 
 - Black–Scholes call and put pricing
 - Option Greeks and finite-difference verification
@@ -1396,6 +1560,12 @@ The current test suite contains **344 tests** covering:
 - CIR exact noncentral chi-square short-rate path simulation
 - CIR nonnegative rates, analytical moments, and zero-coupon bond pricing
 - CIR Feller condition checks and input validation
+- Zero-coupon bond yield calculations
+- Continuously compounded forward and instantaneous forward rates
+- Bond pricing from cash flows
+- Macaulay duration, modified duration, and convexity
+- Bond portfolio pricing, weighted duration, and convexity
+- Short positions and portfolio input validation
 - Statistical validation of GBM terminal-price mean and variance
 - Arithmetic and geometric Asian option pricing
 - Analytical geometric Asian option pricing
@@ -1411,7 +1581,7 @@ The current test suite contains **344 tests** covering:
 - Explicit Euler stability and invalid input handling
 - Input validation and error handling across pricing models
 
-**All 344 tests pass successfully.**
+**All 391 tests pass successfully.**
 
 ## Performance Benchmarking
 

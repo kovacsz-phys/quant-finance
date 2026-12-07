@@ -32,6 +32,9 @@ add_library(quant_finance
     src/sabr_calibration.cpp
     src/vasicek.cpp
     src/cir.cpp
+    src/bond_analytics.cpp
+    src/bond_risk.cpp
+    src/bond_portfolio.cpp
 )
 
 target_include_directories(quant_finance
@@ -165,6 +168,15 @@ target_link_libraries(american_finite_difference
     PRIVATE quant_finance
 )
 
+# Bond yield curves, duration, convexity, and portfolio risk
+add_executable(bond_analytics
+    examples/bond_analytics.cpp
+)
+
+target_link_libraries(bond_analytics
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 
@@ -191,6 +203,9 @@ if(BUILD_TESTING)
     tests/test_sabr.cpp
     tests/test_vasicek.cpp
     tests/test_cir.cpp
+    tests/test_bond_analytics.cpp
+    tests/test_bond_risk.cpp
+    tests/test_bond_portfolio.cpp
     )
 
     target_link_libraries(quant_finance_tests
