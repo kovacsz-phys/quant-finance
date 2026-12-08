@@ -34,6 +34,7 @@ add_library(quant_finance
     src/cir.cpp
     src/bond_analytics.cpp
     src/bond_risk.cpp
+    src/interest_rate_derivatives.cpp
     src/bond_portfolio.cpp
 )
 
@@ -177,6 +178,14 @@ target_link_libraries(bond_analytics
     PRIVATE quant_finance
 )
 
+add_executable(interest_rate_derivatives
+    examples/interest_rate_derivatives.cpp
+)
+
+target_link_libraries(interest_rate_derivatives
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 
@@ -205,6 +214,7 @@ if(BUILD_TESTING)
     tests/test_cir.cpp
     tests/test_bond_analytics.cpp
     tests/test_bond_risk.cpp
+    tests/test_interest_rate_derivatives.cpp
     tests/test_bond_portfolio.cpp
     )
 

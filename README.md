@@ -1356,6 +1356,123 @@ For the illustrative portfolio at a 4% continuously compounded yield:
 - Duration: 4.915638 years
 - Convexity: 25.500345
 
+## 22. Interest Rate Derivatives
+
+The library implements Monte Carlo pricing of caplets and floorlets under the Vasicek and Cox–Ingersoll–Ross (CIR) short-rate models.
+
+### Caplet and Floorlet Pricing
+
+A caplet or floorlet is a single-period interest-rate option with reset date \(T_1\), payment date \(T_2\), accrual period \(\delta=T_2-T_1\), strike rate \(K\), and notional \(N\).
+
+The payoff at the reset date can be expressed using a zero-coupon bond maturing at \(T_2\). Let \(P(T_1,T_2)\) denote its price at the reset date. The caplet and floorlet values at \(T_1\) are
+
+\[
+V_{\mathrm{caplet}}(T_1)
+=
+N\max\left(1-(1+\delta K)P(T_1,T_2),0\right),
+\]
+
+\[
+V_{\mathrm{floorlet}}(T_1)
+=
+N\max\left((1+\delta K)P(T_1,T_2)-1,0\right).
+\]
+
+These expressions correspond to a put and a call, respectively, on a zero-coupon bond.
+
+The present value is obtained by discounting the reset-date payoff using the accumulated short rate:
+
+\[
+V(0)
+=
+\mathbb{E}^{\mathbb{Q}}
+\left[
+e^{-\int_0^{T_1}r(s)\,ds}
+V(T_1)
+\right],
+\]
+
+where \(\mathbb{Q}\) denotes the risk-neutral measure.
+
+### Vasicek Model
+
+The Vasicek model describes the short rate using an Ornstein–Uhlenbeck process:
+
+\[
+dr_t=a(b-r_t)\,dt+\sigma\,dW_t,
+\]
+
+where \(a\) is the mean-reversion speed, \(b\) is the long-run rate, and \(\sigma\) is the volatility.
+
+The implementation uses exact Gaussian transitions for simulating the short rate and the analytical Vasicek zero-coupon bond pricing formula to calculate the conditional bond price at the reset date.
+
+The following functions are provided:
+
+- `vasicek_caplet_price_mc`: Monte Carlo caplet pricing.
+- `vasicek_floorlet_price_mc`: Monte Carlo floorlet pricing.
+
+### CIR Model
+
+The Cox–Ingersoll–Ross model is defined by
+
+\[
+dr_t=a(b-r_t)\,dt+\sigma\sqrt{r_t}\,dW_t.
+\]
+
+The square-root diffusion preserves nonnegative short rates.
+
+The implementation samples exact CIR transitions using the noncentral chi-square distribution, represented through a Poisson–gamma mixture. Analytical CIR zero-coupon bond prices are used to calculate the conditional bond price at the reset date.
+
+The following functions are provided:
+
+- `cir_caplet_price_mc`: Monte Carlo caplet pricing.
+- `cir_floorlet_price_mc`: Monte Carlo floorlet pricing.
+
+### Monte Carlo Methodology
+
+For each simulation, the short-rate process is evolved from time zero to the reset date. The accumulated short rate is approximated using the trapezoidal rule:
+
+\[
+\int_0^{T_1}r(s)\,ds
+\approx
+\sum_{j=0}^{n-1}
+\frac{r_j+r_{j+1}}{2}\Delta t.
+\]
+
+The resulting discount factor is combined with the caplet or floorlet payoff calculated from the analytical conditional zero-coupon bond price.
+
+Although the short-rate transitions are exact, the numerical approximation of the integrated short rate introduces time-discretization error.
+
+The Monte Carlo estimator uses Welford's online algorithm to calculate the sample variance and standard error. A 95% confidence interval is reported using the normal approximation:
+
+\[
+\widehat V
+\pm 1.96\,\mathrm{SE}(\widehat V).
+\]
+
+### Input Validation
+
+The implementation checks model parameters, initial rates, reset and payment dates, strike rates, notionals, simulation counts, time steps, simulated rates, discount factors, bond prices, and numerical payoffs.
+
+Negative short rates are permitted under the Vasicek model, whereas the CIR implementation enforces nonnegative rates.
+
+### Numerical Experiment
+
+Run `./build/interest_rate_derivatives` to compare caplet and floorlet prices under both short-rate models.
+
+The example uses an initial rate of 4%, a reset date of one year, a payment date of 1.25 years, a 4% strike, a notional of 1,000,000, and 100,000 Monte Carlo simulations.
+
+For seed 42, the estimated prices are:
+
+| Model | Instrument | Price |
+|---|---|---:|
+| Vasicek | Caplet | 1724.888139 |
+| Vasicek | Floorlet | 524.340604 |
+| CIR | Caplet | 1823.725742 |
+| CIR | Floorlet | 491.969172 |
+
+The example also reports standard errors and 95% confidence intervals for all four estimates.
+
 ## Technology Stack
 
 | Technology | Purpose |
