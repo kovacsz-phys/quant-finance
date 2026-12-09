@@ -36,6 +36,7 @@ add_library(quant_finance
     src/bond_risk.cpp
     src/interest_rate_derivatives.cpp
     src/swaptions.cpp
+    src/bermudan_swaptions.cpp
     src/bond_portfolio.cpp
 )
 
@@ -192,6 +193,14 @@ add_executable(swaptions
 )
 
 target_link_libraries(swaptions
+    PRIVATE quant_finance
+)
+
+add_executable(bermudan_swaptions
+    examples/bermudan_swaptions.cpp
+)
+
+target_link_libraries(bermudan_swaptions
     PRIVATE quant_finance
 )
 

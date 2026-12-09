@@ -66,4 +66,52 @@ MonteCarloResult cir_receiver_swaption_price_mc(
     std::uint64_t simulations, const CIRParameters& parameters,
     std::uint64_t seed = 42);
 
+// Bermudan payer swaption under the Vasicek model.
+MonteCarloResult vasicek_bermudan_payer_swaption_price_mc(
+    double initial_rate,
+    const std::vector<double>& exercise_times,
+    const std::vector<double>& payment_times,
+    double fixed_rate,
+    double notional,
+    std::size_t steps,
+    std::uint64_t simulations,
+    const VasicekParameters& parameters,
+    std::uint64_t seed = 42);
+
+// Bermudan receiver swaption under the Vasicek model.
+MonteCarloResult vasicek_bermudan_receiver_swaption_price_mc(
+    double initial_rate,
+    const std::vector<double>& exercise_times,
+    const std::vector<double>& payment_times,
+    double fixed_rate,
+    double notional,
+    std::size_t steps,
+    std::uint64_t simulations,
+    const VasicekParameters& parameters,
+    std::uint64_t seed = 42);
+
+// Bermudan payer swaption under the CIR model.
+MonteCarloResult cir_bermudan_payer_swaption_price_mc(
+    double initial_rate,
+    const std::vector<double>& exercise_times,
+    const std::vector<double>& payment_times,
+    double fixed_rate,
+    double notional,
+    std::size_t steps,
+    std::uint64_t simulations,
+    const CIRParameters& parameters,
+    std::uint64_t seed = 42);
+
+// Bermudan receiver swaption under the CIR model.
+MonteCarloResult cir_bermudan_receiver_swaption_price_mc(
+    double initial_rate,
+    const std::vector<double>& exercise_times,
+    const std::vector<double>& payment_times,
+    double fixed_rate,
+    double notional,
+    std::size_t steps,
+    std::uint64_t simulations,
+    const CIRParameters& parameters,
+    std::uint64_t seed = 42);
+
 } // namespace quant

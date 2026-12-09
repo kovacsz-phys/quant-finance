@@ -324,5 +324,102 @@ TEST(Swaptions, RejectsNegativeInitialCIRRate)
         std::invalid_argument);
 }
 
+
+TEST(BermudanSwaptions, VasicekPayerAndReceiverPricing)
+{
+    VasicekParameters p{0.6, 0.05, 0.015};
+    const std::vector<double> exercise{0.5, 1.0};
+    const std::vector<double> payments{2.0, 3.0, 4.0, 5.0};
+
+    const auto payer = vasicek_bermudan_payer_swaption_price_mc(
+        0.04, exercise, payments, 0.04, 1000000.0,
+        100, 3000, p, 42);
+
+    const auto receiver = vasicek_bermudan_receiver_swaption_price_mc(
+        0.04, exercise, payments, 0.04, 1000000.0,
+        100, 3000, p, 42);
+
+    EXPECT_GE(payer.price, 0.0);
+    EXPECT_GE(receiver.price, 0.0);
+
+    EXPECT_TRUE(std::isfinite(payer.price));
+    EXPECT_TRUE(std::isfinite(receiver.price));
+
+    EXPECT_LE(payer.confidence_interval_lower, payer.price);
+    EXPECT_GE(payer.confidence_interval_upper, payer.price);
+
+    EXPECT_LE(receiver.confidence_interval_lower, receiver.price);
+    EXPECT_GE(receiver.confidence_interval_upper, receiver.price);
+
+    EXPECT_EQ(payer.simulations, 3000);
+    EXPECT_EQ(receiver.simulations, 3000);
+}
+
+TEST(BermudanSwaptions, CIRPayerAndReceiverPricing)
+{
+    CIRParameters p{0.7, 0.05, 0.08};
+    const std::vector<double> exercise{0.5, 1.0};
+    const std::vector<double> payments{2.0, 3.0, 4.0, 5.0};
+
+    const auto payer = cir_bermudan_payer_swaption_price_mc(
+        0.04, exercise, payments, 0.04, 1000000.0,
+        100, 3000, p, 42);
+
+    const auto receiver = cir_bermudan_receiver_swaption_price_mc(
+        0.04, exercise, payments, 0.04, 1000000.0,
+        100, 3000, p, 42);
+
+    EXPECT_GE(payer.price, 0.0);
+    EXPECT_GE(receiver.price, 0.0);
+
+    EXPECT_TRUE(std::isfinite(payer.price));
+    EXPECT_TRUE(std::isfinite(receiver.price));
+
+    EXPECT_LE(payer.confidence_interval_lower, payer.price);
+    EXPECT_GE(payer.confidence_interval_upper, payer.price);
+
+    EXPECT_LE(receiver.confidence_interval_lower, receiver.price);
+    EXPECT_GE(receiver.confidence_interval_upper, receiver.price);
+
+    EXPECT_EQ(payer.simulations, 3000);
+    EXPECT_EQ(receiver.simulations, 3000);
+}
+
+TEST(BermudanSwaptions, VasicekPricingIsReproducible)
+{
+    VasicekParameters p{0.6, 0.05, 0.015};
+    const std::vector<double> exercise{0.5, 1.0};
+    const std::vector<double> payments{2.0, 3.0, 4.0, 5.0};
+
+    const auto first = vasicek_bermudan_payer_swaption_price_mc(
+        0.04, exercise, payments, 0.04, 1000000.0,
+        100, 1000, p, 123);
+
+    const auto second = vasicek_bermudan_payer_swaption_price_mc(
+        0.04, exercise, payments, 0.04, 1000000.0,
+        100, 1000, p, 123);
+
+    EXPECT_DOUBLE_EQ(first.price, second.price);
+    EXPECT_DOUBLE_EQ(first.standard_error, second.standard_error);
+}
+
+TEST(BermudanSwaptions, RejectsInvalidSchedules)
+{
+    VasicekParameters p{0.6, 0.05, 0.015};
+
+    EXPECT_THROW(
+        vasicek_bermudan_payer_swaption_price_mc(
+            0.04, {0.5, 1.0}, {1.0, 2.0},
+            0.04, 1000.0, 100, 100, p),
+        std::invalid_argument);
+
+    EXPECT_THROW(
+        vasicek_bermudan_receiver_swaption_price_mc(
+            0.04, {1.0, 0.5}, {2.0, 3.0},
+            0.04, 1000.0, 100, 100, p),
+        std::invalid_argument);
+}
+
+
 } // namespace
 } // namespace quant

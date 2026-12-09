@@ -2040,3 +2040,67 @@ Numerical implementations are validated through:
 - Input validation and error handling
 
 The goal is to combine mathematical correctness with maintainable, efficient C++ implementations.
+
+## Bermudan Swaption Pricing
+
+The project implements Bermudan payer and receiver swaption pricing
+under the Vasicek and Cox–Ingersoll–Ross (CIR) short-rate models
+using Longstaff–Schwartz least-squares Monte Carlo (LSMC).
+
+Unlike European swaptions, Bermudan swaptions can be exercised on
+multiple predetermined dates. The holder chooses whether to exercise
+at each eligible date by comparing the immediate exercise value
+with the estimated continuation value.
+
+### Longstaff–Schwartz Method
+
+The implementation simulates short-rate paths and estimates
+continuation values through least-squares regression.
+
+At each exercise date, the algorithm:
+
+1. Calculates the intrinsic swaption value.
+2. Identifies in-the-money paths.
+3. Regresses discounted future cash flows against a quadratic
+   polynomial basis of the current short rate.
+4. Exercises when the intrinsic value exceeds the estimated
+   continuation value.
+5. Discounts the selected exercise cash flow to the valuation date.
+
+The regression basis uses a constant, the standardized short rate,
+and its square.
+
+### Short-Rate Models
+
+Both Vasicek and CIR implementations use exact transitions
+for the short-rate process. The pathwise discount integral is
+approximated using the trapezoidal rule.
+
+The implementation supports:
+
+- Bermudan payer swaptions under Vasicek.
+- Bermudan receiver swaptions under Vasicek.
+- Bermudan payer swaptions under CIR.
+- Bermudan receiver swaptions under CIR.
+
+### Example
+
+Build and run the example:
+
+    cmake -S . -B build
+    cmake --build build -j2
+    ./build/bermudan_swaptions
+
+The example uses three exercise dates, four fixed-leg payment dates,
+and 20,000 Monte Carlo simulations.
+
+### Numerical Considerations
+
+The Longstaff–Schwartz exercise policy is estimated and valued
+on the same simulated paths in the current implementation.
+Consequently, in-sample regression can introduce bias in the
+estimated option value. The reported Monte Carlo standard error
+does not account for uncertainty in the estimated exercise policy.
+
+The pathwise discount integral is also subject to time-discretization
+error from the trapezoidal approximation.
