@@ -35,6 +35,7 @@ add_library(quant_finance
     src/bond_analytics.cpp
     src/bond_risk.cpp
     src/interest_rate_derivatives.cpp
+    src/swaptions.cpp
     src/bond_portfolio.cpp
 )
 
@@ -183,6 +184,14 @@ add_executable(interest_rate_derivatives
 )
 
 target_link_libraries(interest_rate_derivatives
+    PRIVATE quant_finance
+)
+
+add_executable(swaptions
+    examples/swaptions.cpp
+)
+
+target_link_libraries(swaptions
     PRIVATE quant_finance
 )
 

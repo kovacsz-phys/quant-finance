@@ -1880,6 +1880,150 @@ The `-march=native` option enables processor-specific optimizations. Such binari
 
 Benchmark results depend on the processor, compiler, optimization flags, and system load. They should be interpreted as measurements of the tested implementation and environment.
 
+## European Swaption Pricing
+
+The library implements Monte Carlo pricing of European payer and receiver
+swaptions under the Vasicek and Cox–Ingersoll–Ross (CIR) short-rate models.
+
+A European swaption gives its holder the right, but not the obligation, to
+enter an underlying interest-rate swap at a specified expiry time.
+
+### Contract specification
+
+The swaption is characterized by:
+
+- Initial short rate \(r_0\)
+- Expiry time \(T_0\)
+- Fixed swap rate \(K\)
+- Notional amount \(N\)
+- Payment dates \(T_1,\ldots,T_n\), where
+  \(T_0<T_1<\cdots<T_n\)
+
+The accrual fractions are calculated from consecutive payment dates:
+
+\[
+\delta_1=T_1-T_0,
+\qquad
+\delta_i=T_i-T_{i-1},\quad i=2,\ldots,n.
+\]
+
+### Swaption payoff
+
+At expiry, the underlying payer swap has value
+
+\[
+V_{\mathrm{payer}}(T_0)
+=
+N\left[
+1-P(T_0,T_n)
+-K\sum_{i=1}^{n}\delta_iP(T_0,T_i)
+\right],
+\]
+
+where \(P(T_0,T_i)\) denotes the model zero-coupon bond price at expiry.
+
+The European payer swaption payoff is
+
+\[
+\Pi_{\mathrm{payer}}(T_0)
+=
+N\max\left(
+1-P(T_0,T_n)
+-K\sum_{i=1}^{n}\delta_iP(T_0,T_i),
+0
+\right).
+\]
+
+The corresponding receiver swaption payoff is
+
+\[
+\Pi_{\mathrm{receiver}}(T_0)
+=
+N\max\left(
+P(T_0,T_n)-1
++K\sum_{i=1}^{n}\delta_iP(T_0,T_i),
+0
+\right).
+\]
+
+Both payoffs are discounted to the initial valuation time.
+
+### Monte Carlo methodology
+
+The short-rate process is simulated from the initial time to the
+swaption expiry. The discount factor along each simulated path is
+approximated using trapezoidal integration:
+
+\[
+D(0,T_0)
+\approx
+\exp\left(
+-\sum_{j=0}^{m-1}
+\frac{r_j+r_{j+1}}{2}\Delta t
+\right),
+\]
+
+where \(m\) is the number of simulation steps and
+\(\Delta t=T_0/m\).
+
+At expiry, the underlying swap is valued using the analytical
+zero-coupon bond pricing functions of the corresponding short-rate
+model.
+
+The discounted payoff is calculated for each simulated path. The
+Monte Carlo price is the sample mean:
+
+\[
+V_0\approx
+\frac{1}{M}\sum_{k=1}^{M}
+D^{(k)}(0,T_0)\Pi^{(k)}(T_0),
+\]
+
+where \(M\) is the number of simulations.
+
+The implementation also calculates the sample standard error and
+an approximate 95% confidence interval:
+
+\[
+\widehat V_0
+\pm 1.96\,\mathrm{SE}(\widehat V_0).
+\]
+
+### Short-rate models
+
+Both models use exact transitions for the short-rate process.
+
+**Vasicek model**
+
+The Gaussian transition is
+
+\[
+r_{t+\Delta t}
+=
+\theta+(r_t-\theta)e^{-\kappa\Delta t}
++
+\sigma
+\sqrt{\frac{1-e^{-2\kappa\Delta t}}{2\kappa}}Z,
+\]
+
+where \(Z\) is a standard normal random variable.
+
+**Cox–Ingersoll–Ross model**
+
+The CIR process is
+
+\[
+dr_t=\kappa(\theta-r_t)\,dt
++\sigma\sqrt{r_t}\,dW_t.
+\]
+
+Its exact transition distribution is noncentral chi-square.
+The implementation samples this distribution using a Poisson-gamma
+mixture.
+
+The short-rate transitions are exact in distribution. The pathwise
+discount integral is approximated using the trapezoidal rule.
+
 ## Testing and Validation
 
 The project uses Google Test for automated unit testing.
