@@ -38,6 +38,8 @@ add_library(quant_finance
     src/swaptions.cpp
     src/bermudan_swaptions.cpp
     src/bond_portfolio.cpp
+    src/bond_options.cpp
+    src/cir_bond_options.cpp
 )
 
 target_include_directories(quant_finance
@@ -204,6 +206,7 @@ target_link_libraries(bermudan_swaptions
     PRIVATE quant_finance
 )
 
+
 # Unit testing
 include(CTest)
 
@@ -234,6 +237,7 @@ if(BUILD_TESTING)
     tests/test_bond_risk.cpp
     tests/test_interest_rate_derivatives.cpp
     tests/test_bond_portfolio.cpp
+    tests/test_bond_options.cpp
     )
 
     target_link_libraries(quant_finance_tests
@@ -247,3 +251,11 @@ if(BUILD_TESTING)
     gtest_discover_tests(quant_finance_tests)
 
 endif()
+# European zero-coupon bond option pricing
+add_executable(bond_options
+    examples/bond_options.cpp
+)
+
+target_link_libraries(bond_options
+    PRIVATE quant_finance
+)

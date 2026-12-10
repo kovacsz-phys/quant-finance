@@ -2104,3 +2104,72 @@ does not account for uncertainty in the estimated exercise policy.
 
 The pathwise discount integral is also subject to time-discretization
 error from the trapezoidal approximation.
+
+## European Zero-Coupon Bond Options
+
+The project implements analytical pricing of European call and put
+options on zero-coupon bonds under the Vasicek and
+Cox–Ingersoll–Ross (CIR) short-rate models.
+
+A bond option expiring at time \(S\), written on a zero-coupon bond
+maturing at time \(T>S\), has payoff
+
+\[
+\max(P(S,T)-K,0)
+\]
+
+for a call, and
+
+\[
+\max(K-P(S,T),0)
+\]
+
+for a put, where \(K\) is the strike and \(P(S,T)\) is the bond
+price at option expiry.
+
+### Vasicek Model
+
+Under the Vasicek model, the future short rate is Gaussian and the
+zero-coupon bond price is lognormally distributed at a fixed future
+time. The option price therefore has a Black-style analytical form:
+
+\[
+C=P(0,T)N(d_1)-KP(0,S)N(d_2),
+\]
+
+\[
+Q=KP(0,S)N(-d_2)-P(0,T)N(-d_1),
+\]
+
+where \(N\) is the standard normal cumulative distribution function.
+The implementation evaluates this formula using the bond-price
+volatility implied by the Vasicek model.
+
+### CIR Model
+
+Under the CIR model, the analytical bond-option formula is expressed
+using noncentral chi-square cumulative distribution functions.
+The implementation evaluates these distributions through a
+Poisson mixture of regularized incomplete gamma functions.
+
+The put price is obtained from the call price using put–call parity:
+
+\[
+Q=C+KP(0,S)-P(0,T).
+\]
+
+### Numerical Handling
+
+Both implementations include deterministic branches for zero
+option expiry and zero volatility. Input validation checks the
+option expiry, bond maturity, and strike.
+
+### Example
+
+Build and run the example:
+
+    cmake -S . -B build
+    cmake --build build -j2
+    ./build/bond_options
+
+The example reports call and put prices under both short-rate models.
