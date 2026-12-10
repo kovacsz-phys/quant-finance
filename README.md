@@ -2173,3 +2173,69 @@ Build and run the example:
     ./build/bond_options
 
 The example reports call and put prices under both short-rate models.
+
+## European Coupon-Bond Options
+
+The project implements European call and put options on coupon-bearing
+bonds under the Vasicek and Cox–Ingersoll–Ross (CIR) short-rate models.
+
+The implementation uses Jamshidian's decomposition. For a coupon bond
+with positive cash flows \(C_i\), payment dates \(T_i\), and option
+expiry \(S\), its value at expiry is
+
+\[
+B(S)=\sum_{i=1}^{n}C_iP(S,T_i).
+\]
+
+A critical short rate \(r^*\) is determined such that
+
+\[
+\sum_{i=1}^{n}C_iP(S,T_i;r^*)=K,
+\]
+
+where \(K\) is the coupon-bond option strike. The corresponding
+zero-coupon bond strikes are
+
+\[
+K_i=P(S,T_i;r^*).
+\]
+
+The coupon-bond option is then decomposed into a portfolio of
+zero-coupon bond options:
+
+\[
+C_{\mathrm{coupon}}
+=\sum_{i=1}^{n}C_iC_{\mathrm{ZCB}}(S,T_i,K_i),
+\]
+
+\[
+P_{\mathrm{coupon}}
+=\sum_{i=1}^{n}C_iP_{\mathrm{ZCB}}(S,T_i,K_i).
+\]
+
+The implementation reuses the analytical zero-coupon bond option
+pricing routines developed for the Vasicek and CIR models.
+
+### Supported Features
+
+- European call options on coupon-bearing bonds under Vasicek.
+- European put options on coupon-bearing bonds under Vasicek.
+- European call options on coupon-bearing bonds under CIR.
+- European put options on coupon-bearing bonds under CIR.
+- Numerical solution of the critical short rate using bisection.
+- Input validation for payment dates and positive cash flows.
+- Handling of CIR strikes above the maximum attainable bond value.
+
+The standard Jamshidian decomposition requires strictly positive
+cash flows and strictly increasing payment dates after option expiry.
+
+### Example
+
+Build and run the example:
+
+    cmake -S . -B build
+    cmake --build build -j2
+    ./build/coupon_bond_options
+
+The example compares coupon-bond call and put prices under both
+short-rate models using the same coupon schedule and option strike.

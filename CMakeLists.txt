@@ -40,6 +40,7 @@ add_library(quant_finance
     src/bond_portfolio.cpp
     src/bond_options.cpp
     src/cir_bond_options.cpp
+    src/coupon_bond_options.cpp
 )
 
 target_include_directories(quant_finance
@@ -238,6 +239,7 @@ if(BUILD_TESTING)
     tests/test_interest_rate_derivatives.cpp
     tests/test_bond_portfolio.cpp
     tests/test_bond_options.cpp
+    tests/test_coupon_bond_options.cpp
     )
 
     target_link_libraries(quant_finance_tests
@@ -257,5 +259,15 @@ add_executable(bond_options
 )
 
 target_link_libraries(bond_options
+    PRIVATE quant_finance
+)
+
+
+# European coupon-bond option pricing
+add_executable(coupon_bond_options
+    examples/coupon_bond_options.cpp
+)
+
+target_link_libraries(coupon_bond_options
     PRIVATE quant_finance
 )
