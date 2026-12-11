@@ -2239,3 +2239,64 @@ Build and run the example:
 
 The example compares coupon-bond call and put prices under both
 short-rate models using the same coupon schedule and option strike.
+
+## Interest-Rate Model Validation
+
+The project includes numerical validation of the analytical zero-coupon
+bond pricing formulas for the Vasicek and Cox–Ingersoll–Ross (CIR)
+short-rate models.
+
+Under either model, a zero-coupon bond price can be expressed as the
+expected value of the stochastic discount factor:
+
+\[
+P(0,T)=
+\mathbb{E}\left[
+\exp\left(-\int_0^T r_t\,dt\right)
+\right].
+\]
+
+The validation compares this expectation with the corresponding
+analytical bond price.
+
+### Monte Carlo Method
+
+The implementation uses the following procedure:
+
+1. Simulate short-rate paths using the models' exact transition
+   distributions at equally spaced time points.
+2. Approximate the integrated short rate using the trapezoidal rule.
+3. Calculate the pathwise discount factor.
+4. Estimate the bond price as the sample mean of the discount factors.
+5. Calculate the Monte Carlo standard error from the sample variance.
+
+Although the short-rate transitions are sampled exactly, the
+time integral is approximated numerically. Consequently, the estimator
+is subject to both Monte Carlo sampling error and time-discretisation
+error.
+
+### Convergence Analysis
+
+The validation example examines two experiments:
+
+- **Sampling convergence:** increase the number of simulated paths
+  while keeping the time grid fixed.
+- **Time-grid refinement:** increase the number of time steps while
+  keeping the number of simulated paths fixed.
+
+The first experiment illustrates the reduction in sampling uncertainty
+as the simulation count increases. The second examines the effect of
+the numerical integration grid. Its results must be interpreted in
+light of Monte Carlo noise, which can obscure the time-discretisation
+bias.
+
+### Example
+
+Build and run the validation example:
+
+    cmake -S . -B build
+    cmake --build build -j2
+    ./build/zero_coupon_mc_validation
+
+The example reports analytical bond prices, Monte Carlo estimates,
+standard errors, and estimation differences for both short-rate models.

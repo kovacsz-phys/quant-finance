@@ -77,16 +77,6 @@ double sample_noncentral_chi_squared(
     return sample;
 }
 
-double log_expm1_positive(double x)
-{
-    if (x <= 0.0)
-        throw std::invalid_argument("Argument must be positive.");
-
-    if (x > 0.6931471805599453)
-        return x + std::log1p(-std::exp(-x));
-
-    return std::log(std::expm1(x));
-}
 
 } // namespace
 
@@ -242,28 +232,41 @@ double cir_zero_coupon_bond_price(
         return price;
     }
 
-    const double gamma =
-        std::sqrt(kappa * kappa + 2.0 * sigma * sigma);
+    // Use extended precision to reduce cancellation in the small-volatility
+    // limit, where the logarithmic expression is divided by sigma squared.
+    const long double k = static_cast<long double>(kappa);
+    const long double th = static_cast<long double>(theta);
+    const long double s = static_cast<long double>(sigma);
+    const long double t = static_cast<long double>(maturity);
+    const long double r0 = static_cast<long double>(initial_rate);
 
-    const double x = gamma * maturity;
+    const long double gamma =
+        std::sqrt(k * k + 2.0L * s * s);
 
-    const double ratio =
-        2.0 * gamma * std::exp(-x) / (-std::expm1(-x));
+    const long double x = gamma * t;
 
-    const double B = 2.0 / (gamma + kappa + ratio);
+    const long double ratio =
+        2.0L * gamma * std::exp(-x) / (-std::expm1(-x));
 
-    const double log_denominator =
-        log_expm1_positive(x)
-        + std::log(gamma + kappa + ratio);
+    const long double B =
+        2.0L / (gamma + k + ratio);
 
-    const double log_A =
-        (2.0 * kappa * theta / (sigma * sigma))
-        * (std::log(2.0 * gamma)
-           + 0.5 * (kappa + gamma) * maturity
+    const long double log_expm1_x =
+        x > 0.693147180559945309417232121458176568L
+        ? x + std::log1p(-std::exp(-x))
+        : std::log(std::expm1(x));
+
+    const long double log_denominator =
+        log_expm1_x + std::log(gamma + k + ratio);
+
+    const long double log_A =
+        (2.0L * k * th / (s * s))
+        * (std::log(2.0L * gamma)
+           + 0.5L * (k + gamma) * t
            - log_denominator);
 
-    const double log_price = log_A - B * initial_rate;
-    const double price = std::exp(log_price);
+    const long double log_price = log_A - B * r0;
+    const double price = static_cast<double>(std::exp(log_price));
 
     if (!std::isfinite(price) || price <= 0.0)
         throw std::overflow_error("Invalid CIR bond price.");

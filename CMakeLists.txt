@@ -191,6 +191,15 @@ target_link_libraries(interest_rate_derivatives
     PRIVATE quant_finance
 )
 
+# Monte Carlo validation of analytical zero-coupon bond prices
+add_executable(zero_coupon_mc_validation
+    examples/zero_coupon_mc_validation.cpp
+)
+
+target_link_libraries(zero_coupon_mc_validation
+    PRIVATE quant_finance
+)
+
 add_executable(swaptions
     examples/swaptions.cpp
 )

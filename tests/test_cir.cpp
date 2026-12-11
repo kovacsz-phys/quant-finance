@@ -445,3 +445,87 @@ TEST(CIRTest, RejectsInvalidParametersInFellerCheck)
         quant::cir_satisfies_feller_condition(parameters),
         std::invalid_argument);
 }
+
+TEST(CIRTest, BondPriceConvergesToDeterministicLimit)
+{
+    const double initial_rate = 0.04;
+    const double maturity = 5.0;
+
+    const quant::CIRParameters deterministic_parameters{
+        1.5, 0.05, 0.0
+    };
+
+    const quant::CIRParameters low_volatility_parameters{
+        1.5, 0.05, 1.0e-5
+    };
+
+    const double deterministic_price =
+        quant::cir_zero_coupon_bond_price(
+            initial_rate, maturity, deterministic_parameters);
+
+    const double low_volatility_price =
+        quant::cir_zero_coupon_bond_price(
+            initial_rate, maturity, low_volatility_parameters);
+
+    EXPECT_NEAR(
+        low_volatility_price,
+        deterministic_price,
+        1.0e-8);
+}
+
+TEST(CIRTest, MonteCarloDiscountFactorsMatchAnalyticalBondPrice)
+{
+    constexpr double initial_rate = 0.04;
+    constexpr double maturity = 5.0;
+    constexpr std::size_t steps = 192;
+    constexpr std::size_t simulations = 6000;
+    constexpr std::uint64_t seed = 84000;
+
+    const quant::CIRParameters model_parameters{
+        0.7, 0.05, 0.08
+    };
+
+    const double analytical_price =
+        quant::cir_zero_coupon_bond_price(
+            initial_rate, maturity, model_parameters);
+
+    double mean = 0.0;
+    double sum_squared_deviations = 0.0;
+
+    const double dt = maturity / static_cast<double>(steps);
+
+    for (std::size_t i = 0; i < simulations; ++i)
+    {
+        const auto path = quant::simulate_cir_path(
+            initial_rate, maturity, steps,
+            model_parameters, seed + i);
+
+        double integrated_rate =
+            0.5 * path.front().short_rate
+            + 0.5 * path.back().short_rate;
+
+        for (std::size_t j = 1; j < steps; ++j)
+            integrated_rate += path[j].short_rate;
+
+        const double discount_factor =
+            std::exp(-integrated_rate * dt);
+
+        const double delta = discount_factor - mean;
+        mean += delta / static_cast<double>(i + 1);
+
+        sum_squared_deviations +=
+            delta * (discount_factor - mean);
+    }
+
+    const double sample_variance =
+        sum_squared_deviations /
+        static_cast<double>(simulations - 1);
+
+    const double standard_error =
+        std::sqrt(sample_variance / static_cast<double>(simulations));
+
+    EXPECT_NEAR(
+        mean,
+        analytical_price,
+        5.0 * standard_error + 2.0e-4);
+}

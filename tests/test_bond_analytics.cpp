@@ -1,4 +1,6 @@
 #include "quant/bond_analytics.hpp"
+#include "quant/cir.hpp"
+#include "quant/vasicek.hpp"
 
 #include <gtest/gtest.h>
 
@@ -259,6 +261,109 @@ TEST(BondAnalyticsTest, RejectsInvalidPricesReturnedByPricer)
         instantaneous_forward_rate(1.0, infinite_pricer),
         std::invalid_argument
     );
+}
+
+
+void expect_model_curve_consistency(
+    const ZeroCouponBondPricer& pricer)
+{
+    const double maturities[] = {0.5, 1.0, 2.0, 5.0};
+
+    double previous_maturity = maturities[0];
+    double previous_price = pricer(previous_maturity);
+
+    for (double maturity : maturities)
+    {
+        const double price = pricer(maturity);
+        ASSERT_TRUE(std::isfinite(price));
+        ASSERT_GT(price, 0.0);
+
+        const double yield = zero_coupon_yield(maturity, price);
+        EXPECT_TRUE(std::isfinite(yield));
+        EXPECT_NEAR(std::exp(-yield * maturity), price, 1.0e-12);
+
+        if (maturity > previous_maturity)
+        {
+            const double forward = forward_rate(
+                previous_maturity,
+                maturity,
+                previous_price,
+                price
+            );
+
+            const double independently_calculated_forward =
+                -(std::log(price) - std::log(previous_price)) /
+                (maturity - previous_maturity);
+
+            EXPECT_TRUE(std::isfinite(forward));
+            EXPECT_NEAR(
+                forward,
+                independently_calculated_forward,
+                1.0e-12
+            );
+        }
+
+        previous_maturity = maturity;
+        previous_price = price;
+    }
+
+    // Independently check the instantaneous forward using a five-point
+    // finite-difference approximation to -d(log(P))/dT.
+    const double maturity = 1.5;
+    const double h = 1.0e-3;
+
+    const auto log_price = [&pricer](double t) {
+        return std::log(pricer(t));
+    };
+
+    const double derivative =
+        (log_price(maturity - 2.0 * h)
+         - 8.0 * log_price(maturity - h)
+         + 8.0 * log_price(maturity + h)
+         - log_price(maturity + 2.0 * h)) /
+        (12.0 * h);
+
+    const double independent_instantaneous_forward = -derivative;
+
+    const double model_instantaneous_forward =
+        instantaneous_forward_rate(maturity, pricer);
+
+    EXPECT_TRUE(std::isfinite(model_instantaneous_forward));
+    EXPECT_NEAR(
+        model_instantaneous_forward,
+        independent_instantaneous_forward,
+        1.0e-7
+    );
+}
+
+TEST(BondAnalyticsTest, VasicekZeroCouponCurveIsConsistent)
+{
+    const VasicekParameters parameters{0.7, 0.05, 0.01};
+    const double initial_rate = 0.04;
+
+    const ZeroCouponBondPricer pricer =
+        [initial_rate, &parameters](double maturity) {
+            return vasicek_zero_coupon_bond_price(
+                initial_rate, maturity, parameters
+            );
+        };
+
+    expect_model_curve_consistency(pricer);
+}
+
+TEST(BondAnalyticsTest, CIRZeroCouponCurveIsConsistent)
+{
+    const CIRParameters parameters{1.5, 0.05, 0.12};
+    const double initial_rate = 0.04;
+
+    const ZeroCouponBondPricer pricer =
+        [initial_rate, &parameters](double maturity) {
+            return cir_zero_coupon_bond_price(
+                initial_rate, maturity, parameters
+            );
+        };
+
+    expect_model_curve_consistency(pricer);
 }
 
 } // namespace

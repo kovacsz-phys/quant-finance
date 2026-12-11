@@ -372,4 +372,79 @@ TEST(VasicekTest, RejectsNegativeBondMaturity)
         std::invalid_argument);
 }
 
+
+TEST(VasicekTest, BondPriceDecreasesWithInitialRate)
+{
+    const double maturity = 5.0;
+    const double low_rate = 0.03;
+    const double high_rate = 0.07;
+
+    const double low_rate_price =
+        quant::vasicek_zero_coupon_bond_price(
+            low_rate, maturity, parameters);
+
+    const double high_rate_price =
+        quant::vasicek_zero_coupon_bond_price(
+            high_rate, maturity, parameters);
+
+    EXPECT_GT(low_rate_price, high_rate_price);
+}
+
 } // namespace
+
+TEST(VasicekTest, MonteCarloDiscountFactorsMatchAnalyticalBondPrice)
+{
+    constexpr double initial_rate = 0.04;
+    constexpr double maturity = 5.0;
+    constexpr std::size_t steps = 192;
+    constexpr std::size_t simulations = 6000;
+    constexpr std::uint64_t seed = 42000;
+
+    const quant::VasicekParameters model_parameters{
+        0.6, 0.05, 0.015
+    };
+
+    const double analytical_price =
+        quant::vasicek_zero_coupon_bond_price(
+            initial_rate, maturity, model_parameters);
+
+    double mean = 0.0;
+    double sum_squared_deviations = 0.0;
+
+    const double dt = maturity / static_cast<double>(steps);
+
+    for (std::size_t i = 0; i < simulations; ++i)
+    {
+        const auto path = quant::simulate_vasicek_path(
+            initial_rate, maturity, steps,
+            model_parameters, seed + i);
+
+        double integrated_rate =
+            0.5 * path.front().short_rate
+            + 0.5 * path.back().short_rate;
+
+        for (std::size_t j = 1; j < steps; ++j)
+            integrated_rate += path[j].short_rate;
+
+        const double discount_factor =
+            std::exp(-integrated_rate * dt);
+
+        const double delta = discount_factor - mean;
+        mean += delta / static_cast<double>(i + 1);
+
+        sum_squared_deviations +=
+            delta * (discount_factor - mean);
+    }
+
+    const double sample_variance =
+        sum_squared_deviations /
+        static_cast<double>(simulations - 1);
+
+    const double standard_error =
+        std::sqrt(sample_variance / static_cast<double>(simulations));
+
+    EXPECT_NEAR(
+        mean,
+        analytical_price,
+        5.0 * standard_error + 2.0e-4);
+}
