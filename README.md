@@ -1202,6 +1202,62 @@ A(T)=
 
 The zero-volatility case is handled using its deterministic limit. Input validation covers model parameters, initial rates, simulation settings, and bond maturities.
 
+### Interest-Rate Model Calibration
+
+The library supports calibration of both Vasicek and CIR short-rate
+models to market zero-coupon bond yields. Market observations are
+provided as maturities and continuously compounded annualized yields.
+
+For a model-implied zero-coupon bond price \(P(0,T_i)\), the
+continuously compounded yield is
+
+\[
+y_{\mathrm{model}}(T_i)
+=
+-\frac{\ln P(0,T_i)}{T_i}.
+\]
+
+Calibration minimizes the root mean squared error across the supplied
+maturities:
+
+\[
+\mathrm{RMSE}
+=
+\sqrt{
+\frac{1}{N}
+\sum_{i=1}^{N}
+\left(
+y_{\mathrm{model}}(T_i)-y_{\mathrm{market}}(T_i)
+\right)^2
+}.
+\]
+
+The implementation uses a bounded Nelder–Mead optimizer. Users supply
+an initial parameter guess and explicit lower and upper bounds for
+mean-reversion speed, long-run rate, and volatility. The optimizer
+works with normalized parameters so that parameters with different
+numerical scales can be handled consistently.
+
+The calibration result contains the fitted parameters, yield RMSE,
+iteration count, and a convergence flag. The CIR calibration does not
+impose the Feller condition as a default parameter constraint.
+
+A single yield curve does not necessarily identify all model
+parameters uniquely. Consequently, convergence and goodness of fit
+should be assessed separately from parameter recovery.
+
+#### Example
+
+Build and run the calibration example:
+
+    cmake -S . -B build
+    cmake --build build -j2
+    ./build/interest_rate_calibration
+
+The example generates separate synthetic yield curves from known
+Vasicek and CIR parameter sets, then calibrates each model to its
+corresponding curve.
+
 ## 21. Bond Analytics and Portfolio Risk
 
 The library provides additional tools for analysing fixed-income securities and measuring interest-rate risk. These functions complement the Vasicek and CIR short-rate models by providing general-purpose bond pricing, yield, duration, and convexity calculations.

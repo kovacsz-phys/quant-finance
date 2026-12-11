@@ -32,6 +32,7 @@ add_library(quant_finance
     src/sabr_calibration.cpp
     src/vasicek.cpp
     src/cir.cpp
+    src/interest_rate_calibration.cpp
     src/bond_analytics.cpp
     src/bond_risk.cpp
     src/interest_rate_derivatives.cpp
@@ -183,6 +184,15 @@ target_link_libraries(bond_analytics
     PRIVATE quant_finance
 )
 
+# Calibration of Vasicek and CIR interest rate models
+add_executable(interest_rate_calibration
+    examples/interest_rate_calibration.cpp
+)
+
+target_link_libraries(interest_rate_calibration
+    PRIVATE quant_finance
+)
+
 add_executable(interest_rate_derivatives
     examples/interest_rate_derivatives.cpp
 )
@@ -243,6 +253,7 @@ if(BUILD_TESTING)
     tests/test_sabr.cpp
     tests/test_vasicek.cpp
     tests/test_cir.cpp
+    tests/test_interest_rate_calibration.cpp
     tests/test_bond_analytics.cpp
     tests/test_bond_risk.cpp
     tests/test_interest_rate_derivatives.cpp
