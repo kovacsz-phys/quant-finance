@@ -2996,3 +2996,54 @@ Unit tests cover direct key-rate and parallel mixed finite differences,
 Black and Bachelier conventions, payer and receiver swaptions,
 original curve-node ordering, invalid volatility quotes, and invalid
 bump sizes.
+
+
+## Swaption Volatility Vomma Analytics
+
+The project calculates the second-order sensitivity of swaption price
+to changes in implied volatility. The normalized volatility vomma
+(also called volga) is
+
+\[
+\operatorname{Vomma}_{\mathrm{norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^2 V}{\partial \sigma^2},
+\]
+
+where \(V_0\) is the base swaption price and \(\sigma\) is the quoted
+volatility.
+
+A three-point central finite difference is used:
+
+\[
+\operatorname{Vomma}_{\mathrm{norm}}
+\approx
+\frac{
+V(\sigma+h)-2V_0+V(\sigma-h)
+}{
+V_0h^2
+}.
+\]
+
+Both Black lognormal and Bachelier normal volatility conventions,
+and payer and receiver swaptions, are supported. The volatility
+bump is configurable through `SwaptionVolatilityVommaOptions` and
+must be smaller than the quoted volatility.
+
+Public interface:
+
+- `quant/swaption_volatility_vomma.hpp`
+- `SwaptionVolatilityVommaOptions`
+- `SwaptionVolatilityVommaResult`
+- `swaption_volatility_vomma(...)`
+
+Build and run:
+
+```bash
+cmake -S . -B build
+cmake --build build -j2
+./build/swaption_volatility_vomma
+Unit tests cover direct finite-difference consistency, Black and
+Bachelier conventions, payer and receiver swaptions, custom volatility
+bumps, and invalid volatility quotes and bump sizes.
