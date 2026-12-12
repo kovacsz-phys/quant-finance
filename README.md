@@ -3244,3 +3244,75 @@ cmake --build build -j2
 Unit tests cover direct finite-difference consistency, original
 node ordering, Black and Bachelier conventions, payer and receiver
 swaptions, custom bumps, and invalid curves and bump sizes.
+
+## Swaption Volatility-Curve Speed Analytics
+
+The project calculates the fifth-order sensitivity of swaption price
+to changes in individual nodes of an implied-volatility term structure.
+
+The normalized key-rate volatility speed for node \(i\) is
+
+\[
+\operatorname{Speed}_{i,\mathrm{norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^5 V}{\partial \sigma_i^5},
+\]
+
+where \(V_0\) is the base swaption price and \(\sigma_i\) is the
+volatility at node \(i\).
+
+The normalized parallel volatility-curve speed is
+
+\[
+\operatorname{Speed}_{\mathrm{parallel,norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^5 V}{\partial \sigma_{\mathrm{parallel}}^5}.
+\]
+
+Both sensitivities use a seven-point central finite-difference stencil:
+
+\[
+\frac{\partial^5 V}{\partial \sigma^5}
+\approx
+\frac{
+-V(\sigma-3h)+4V(\sigma-2h)-5V(\sigma-h)
++5V(\sigma+h)-4V(\sigma+2h)+V(\sigma+3h)
+}{2h^5}.
+\]
+
+The volatility curve uses linear interpolation between maturity
+nodes and flat extrapolation outside the node range. The swaption's
+expiry determines the interpolated volatility used for pricing.
+
+Key-rate results retain the original input-node ordering. The
+parallel sensitivity shifts every volatility node simultaneously.
+It is not generally equal to the sum of key-rate speeds because
+mixed fifth-order sensitivities are not included in that sum.
+
+Both Black lognormal and Bachelier normal volatility conventions,
+and payer and receiver swaptions, are supported. The volatility
+bump is configurable through
+`SwaptionVolatilityCurveSpeedOptions`. The default bump is 0.01;
+it must be less than one third of every node volatility to keep all
+seven stencil evaluations strictly positive.
+
+Long-double accumulation is used for the finite-difference numerator
+to reduce intermediate cancellation.
+
+Public interface:
+
+- `quant/swaption_volatility_curve_speed.hpp`
+- `SwaptionVolatilityCurveSpeedOptions`
+- `SwaptionVolatilityCurveSpeedResult`
+- `swaption_volatility_curve_speed(...)`
+
+Build and run:
+
+```bash
+cmake --build build -j2
+./build/swaption_volatility_curve_speed
+Unit tests cover direct finite-difference consistency, original
+node ordering, Black and Bachelier conventions, payer and receiver
+swaptions, custom bumps, and invalid curves and bump sizes.
