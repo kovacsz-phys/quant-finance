@@ -33,6 +33,7 @@ add_library(quant_finance
     src/vasicek.cpp
     src/cir.cpp
     src/interest_rate_calibration.cpp
+    src/interest_rate_derivative_calibration.cpp
     src/bond_analytics.cpp
     src/bond_risk.cpp
     src/interest_rate_derivatives.cpp
@@ -254,6 +255,7 @@ if(BUILD_TESTING)
     tests/test_vasicek.cpp
     tests/test_cir.cpp
     tests/test_interest_rate_calibration.cpp
+    tests/test_interest_rate_derivative_calibration.cpp
     tests/test_bond_analytics.cpp
     tests/test_bond_risk.cpp
     tests/test_interest_rate_derivatives.cpp

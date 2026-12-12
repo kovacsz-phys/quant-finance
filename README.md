@@ -2356,3 +2356,143 @@ Build and run the validation example:
 
 The example reports analytical bond prices, Monte Carlo estimates,
 standard errors, and estimation differences for both short-rate models.
+
+## Interest-Rate Derivative Calibration
+
+The project supports calibration of Vasicek and Cox–Ingersoll–Ross
+(CIR) short-rate model parameters to European swaption market prices.
+
+The calibration uses the analytical European coupon-bond option
+pricers and Jamshidian's decomposition. A payer swaption is represented
+as a put on a fixed-coupon bond, while a receiver swaption is represented
+as a call on the same bond.
+
+### Market Quotes
+
+Each market quote is represented by `SwaptionMarketQuote`, containing:
+
+- Option expiry, measured from today.
+- Fixed-leg payment times, also measured from today.
+- Fixed swap rate.
+- Notional.
+- Swaption type (`Payer` or `Receiver`).
+- Observed market price.
+
+Payment times must be strictly increasing and later than the option
+expiry. The implementation constructs the corresponding coupon-bond
+cash flows from the fixed rate, notional, and accrual periods.
+
+At least three quotes are required to calibrate the three model
+parameters.
+
+### Calibration Method
+
+The objective function minimizes the mean squared pricing error
+normalized by notional:
+
+\[
+J(\boldsymbol{\theta}) =
+\frac{1}{N}\sum_{i=1}^{N}
+\left(
+\frac{V_i^{\mathrm{model}}(\boldsymbol{\theta})
+      -V_i^{\mathrm{market}}}{N_i}
+\right)^2,
+\]
+
+where \(N\) is the number of market quotes and \(N_i\) is the
+notional of quote \(i\).
+
+The reported root-mean-square error is the square root of this
+objective.
+
+Optimization uses the bounded Nelder–Mead implementation shared
+with the yield-curve calibration module. To improve robustness
+against local minima and sensitivity to the initial guess, the
+swaption calibrator uses deterministic multi-start optimization:
+the supplied initial guess is supplemented by a grid of 27 starting
+points in normalized parameter space.
+
+Separate parameter bounds are provided for the Vasicek and CIR
+models. The Vasicek long-run rate may be negative, whereas the CIR
+long-run rate must be strictly positive.
+
+### Supported Features
+
+- Calibration of Vasicek parameters to European payer and receiver
+  swaption prices.
+- Calibration of CIR parameters to European payer and receiver
+  swaption prices.
+- Analytical pricing through coupon-bond options and Jamshidian's
+  decomposition.
+- Bounded three-parameter optimization.
+- Deterministic multi-start optimization.
+- Validation of market quotes, payment schedules, initial rates,
+  and parameter bounds.
+- Configurable optimizer iteration limit and convergence tolerance.
+
+### API Example
+
+Include the calibration header:
+
+    #include "quant/interest_rate_derivative_calibration.hpp"
+
+A market quote can be constructed as follows:
+
+    using namespace quant;
+
+    std::vector<SwaptionMarketQuote> market_quotes{
+        {
+            1.0, {2.0, 3.0, 4.0, 5.0, 6.0},
+            0.04, 1'000'000.0, SwaptionType::Payer, 12'500.0
+        },
+        {
+            2.0, {3.0, 4.0, 5.0, 6.0, 7.0},
+            0.045, 1'000'000.0, SwaptionType::Receiver, 15'000.0
+        },
+        {
+            3.0, {4.0, 5.0, 6.0, 7.0, 8.0},
+            0.05, 1'000'000.0, SwaptionType::Payer, 18'000.0
+        }
+    };
+
+The final value is the illustrative market price, not a model-generated
+calibration target.
+
+A collection of market quotes can then be calibrated under the
+Vasicek model:
+
+    std::vector<SwaptionMarketQuote> market_quotes{
+        quote
+        // Add further market quotes with different expiries and tenors.
+    };
+
+    const VasicekParameters initial_guess{
+        0.6, 0.07, 0.025
+    };
+
+    const VasicekCalibrationBounds bounds{
+        0.1, 1.5,
+        0.02, 0.15,
+        0.005, 0.08
+    };
+
+    const auto result = calibrate_vasicek_swaptions(
+        0.04,
+        market_quotes,
+        initial_guess,
+        bounds
+    );
+
+    if (result.converged)
+    {
+        // Access calibrated parameters and pricing RMSE.
+        const auto parameters = result.parameters;
+        const double rmse = result.root_mean_squared_error;
+    }
+
+The corresponding CIR interface is `calibrate_cir_swaptions`,
+which accepts `CIRParameters` and `CIRCalibrationBounds`.
+
+The returned calibration result includes the calibrated model
+parameters, root-mean-square pricing error, iteration count, and
+convergence status.
