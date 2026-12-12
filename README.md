@@ -2710,3 +2710,117 @@ unsorted curve nodes, Black and Bachelier pricing, payer-receiver
 parity, negative-rate support, parallel and key-rate risk, aggregation
 of key-rate risk, original curve-node ordering, zero-volatility
 pricing, and invalid input handling.
+
+## Swaption Effective-Duration Analytics
+
+The project provides parallel and key-rate effective-duration analytics
+for European payer and receiver swaptions using a market
+zero-coupon yield curve.
+
+The implementation uses central finite differences to measure price
+sensitivity to parallel and localized yield-curve shifts.
+
+### Effective Duration
+
+For a swaption with current value \(V_0\), parallel effective duration
+is defined as
+
+\[
+D_{\mathrm{parallel}}
+=
+-\frac{\Delta V_{\mathrm{parallel}}}
+{V_0\,\Delta y},
+\]
+
+where \(\Delta V_{\mathrm{parallel}}\) is the signed price change
+associated with a positive parallel yield-curve bump \(\Delta y\).
+
+The key-rate effective duration at curve node \(i\) is
+
+\[
+D_i^{\mathrm{key}}
+=
+-\frac{\Delta V_i}
+{V_0\,\Delta y},
+\]
+
+where \(\Delta V_i\) is the corresponding price change from a
+localized shift around that curve maturity.
+
+The default bump size is \(10^{-4}\), corresponding to one basis
+point. Custom bump sizes are supported through
+`SwaptionCurveRiskOptions`.
+
+### Key-Rate Decomposition
+
+Key-rate durations measure the sensitivity of the swaption value to
+individual regions of the zero-yield curve.
+
+Their sum should approximately reproduce the parallel effective
+duration:
+
+\[
+D_{\mathrm{parallel}}
+\approx
+\sum_i D_i^{\mathrm{key}}.
+\]
+
+Small differences can arise from numerical finite-difference
+approximations.
+
+### Interpretation
+
+These are effective durations obtained by repricing the swaption
+after perturbing the market yield curve. They are not conventional
+bond modified durations.
+
+Because swaptions are nonlinear instruments, effective duration
+can be negative depending on the option type and market conditions.
+
+The implementation supports both Black lognormal and Bachelier
+normal volatility conventions.
+
+A strictly positive finite swaption price is required for duration
+normalization.
+
+### C++ Interface
+
+Include the public header:
+
+    #include "quant/swaption_curve_duration.hpp"
+
+The result structure is:
+
+    struct SwaptionCurveDurationResult {
+        double price;
+        double parallel_effective_duration;
+        std::vector<double> key_rate_effective_durations;
+    };
+
+Calculate effective durations:
+
+    const SwaptionCurveDurationResult duration =
+        swaption_curve_duration(curve, quote);
+
+Key-rate results retain the original ordering of the supplied
+yield-curve nodes.
+
+### Example
+
+Build and run:
+
+    cmake -S . -B build
+    cmake --build build -j2
+    ./build/swaption_curve_duration
+
+The example reports swaption prices, parallel effective durations,
+individual key-rate effective durations, and the difference between
+their aggregate and the parallel result for both Black and
+Bachelier volatility conventions.
+
+### Validation
+
+The unit tests cover payer and receiver swaptions, finite duration
+results, aggregation of key-rate durations, custom bump-size
+normalization, preservation of original curve-node ordering, and
+invalid bump-size handling.
