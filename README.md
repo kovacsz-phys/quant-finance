@@ -2873,3 +2873,69 @@ cmake --build build -j2
 Unit tests cover payer and receiver swaptions, Black and Bachelier
 conventions, direct finite-difference consistency, curve-node ordering,
 custom bump sizes, zero-price rejection, and invalid bump sizes.
+
+## Swaption Curve Cross-Gamma Analytics
+
+The project calculates the full key-rate cross-gamma matrix for
+European payer and receiver swaptions using market zero-coupon yield
+curves.
+
+Both Black lognormal and Bachelier normal volatility conventions
+are supported.
+
+For key-rate nodes \(i\) and \(j\), the normalized cross-gamma is
+
+\[
+\Gamma_{ij} =
+\frac{1}{V_0}
+\frac{\partial^2 V}{\partial y_i \partial y_j}.
+\]
+
+Diagonal elements are calculated using central second differences:
+
+\[
+\Gamma_{ii} =
+\frac{V(y_i+h)-2V_0+V(y_i-h)}
+{V_0h^2}.
+\]
+
+Off-diagonal elements use a four-point central mixed difference:
+
+\[
+\Gamma_{ij} =
+\frac{
+V_{++}-V_{+-}-V_{-+}+V_{--}}
+{4V_0h^2},
+\qquad i\ne j.
+\]
+
+The matrix is symmetric and is returned in the original curve-node
+order. Its entries include both individual key-rate convexities and
+cross-gamma interactions.
+
+A parallel curve shift moves all key-rate nodes simultaneously.
+Consequently, the sum of all matrix entries approximates the parallel
+effective convexity. Small numerical differences can arise from
+finite-difference truncation.
+
+The default bump is \(10^{-4}\), corresponding to one basis point.
+A custom bump can be supplied through `SwaptionCurveRiskOptions`.
+
+Public interface:
+
+- `quant/swaption_curve_cross_gamma.hpp`
+- `SwaptionCurveCrossGammaResult`
+- `swaption_curve_cross_gamma(...)`
+
+Build and run:
+
+```bash
+cmake -S . -B build
+cmake --build build -j2
+./build/swaption_curve_cross_gamma
+```
+
+Unit tests cover matrix symmetry, direct mixed finite differences,
+parallel-convexity consistency, Black and Bachelier conventions,
+payer and receiver swaptions, original curve-node ordering, custom
+bump sizes, zero-price rejection, and invalid bump sizes.
