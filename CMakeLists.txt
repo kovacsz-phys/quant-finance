@@ -37,6 +37,7 @@ add_library(quant_finance
     src/interest_rate_derivative_risk.cpp
     src/swaption_curve_risk.cpp
     src/swaption_curve_duration.cpp
+    src/swaption_curve_convexity.cpp
     src/bond_analytics.cpp
     src/bond_risk.cpp
     src/interest_rate_derivatives.cpp
@@ -256,6 +257,15 @@ target_link_libraries(swaption_curve_duration
     PRIVATE quant_finance
 )
 
+# Swaption effective-convexity analytics
+add_executable(swaption_curve_convexity
+    examples/swaption_curve_convexity.cpp
+)
+
+target_link_libraries(swaption_curve_convexity
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 
@@ -287,6 +297,7 @@ if(BUILD_TESTING)
     tests/test_interest_rate_derivative_risk.cpp
     tests/test_swaption_curve_risk.cpp
     tests/test_swaption_curve_duration.cpp
+    tests/test_swaption_curve_convexity.cpp
     tests/test_bond_analytics.cpp
     tests/test_bond_risk.cpp
     tests/test_interest_rate_derivatives.cpp

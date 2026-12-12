@@ -2824,3 +2824,52 @@ The unit tests cover payer and receiver swaptions, finite duration
 results, aggregation of key-rate durations, custom bump-size
 normalization, preservation of original curve-node ordering, and
 invalid bump-size handling.
+
+## Swaption Effective-Convexity Analytics
+
+The project calculates parallel and key-rate effective convexities for
+European payer and receiver swaptions using market zero-coupon yield curves.
+
+The implementation supports both Black lognormal and Bachelier normal
+volatility conventions and uses central second-order finite differences.
+
+For a parallel curve shift \(h\), effective convexity is
+
+\[
+C_{\mathrm{parallel}} =
+\frac{V(y+h)-2V(y)+V(y-h)}{V(y)h^2}.
+\]
+
+For key-rate node \(i\), the corresponding localized shift gives
+
+\[
+C_i^{\mathrm{key}} =
+\frac{V(y_i+h)-2V(y_i)+V(y_i-h)}{V(y)h^2}.
+\]
+
+The default bump is \(10^{-4}\), corresponding to one basis point.
+A custom bump can be supplied through `SwaptionCurveRiskOptions`.
+
+Key-rate convexities are returned in the original curve-node order.
+Unlike first-order key-rate sensitivities, key-rate convexities do not
+generally sum to parallel convexity: parallel convexity also contains
+cross-gamma terms between curve nodes.
+
+The implementation requires a positive, finite swaption price and a
+positive, finite bump size.
+
+Public interface:
+
+- `quant/swaption_curve_convexity.hpp`
+- `SwaptionCurveConvexityResult`
+- `swaption_curve_convexity(...)`
+
+Build and run the example:
+
+```bash
+cmake -S . -B build
+cmake --build build -j2
+./build/swaption_curve_convexity
+Unit tests cover payer and receiver swaptions, Black and Bachelier
+conventions, direct finite-difference consistency, curve-node ordering,
+custom bump sizes, zero-price rejection, and invalid bump sizes.
