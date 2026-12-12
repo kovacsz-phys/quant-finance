@@ -3105,3 +3105,72 @@ Public interface:
 - `SwaptionVolatilityCurveVommaOptions`
 - `SwaptionVolatilityCurveVommaResult`
 - `swaption_volatility_curve_vomma(...)`
+
+## Swaption Volatility-Curve Ultima Analytics
+
+The project calculates the third-order sensitivity of swaption price
+to changes in individual nodes of an implied-volatility term structure.
+
+The normalized key-rate volatility ultima for node \(i\) is
+
+\[
+\operatorname{Ultima}_{i,\mathrm{norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^3 V}{\partial \sigma_i^3},
+\]
+
+where \(V_0\) is the base swaption price and \(\sigma_i\) is the
+volatility at node \(i\).
+
+The normalized parallel volatility-curve ultima is
+
+\[
+\operatorname{Ultima}_{\mathrm{parallel,norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^3 V}{\partial \sigma_{\mathrm{parallel}}^3}.
+\]
+
+Both sensitivities use a five-point central finite-difference stencil:
+
+\[
+\frac{\partial^3 V}{\partial \sigma^3}
+\approx
+\frac{
+V(\sigma+2h)-2V(\sigma+h)+2V(\sigma-h)-V(\sigma-2h)
+}{2h^3}.
+\]
+
+The volatility curve uses linear interpolation between maturity
+nodes and flat extrapolation outside the node range. The swaption's
+expiry determines the interpolated volatility used for pricing.
+
+Key-rate results retain the original input-node ordering. The
+parallel sensitivity shifts every volatility node simultaneously.
+It is not generally equal to the sum of key-rate ultimas because
+mixed third-order sensitivities between different nodes are not
+included in that sum.
+
+Both Black lognormal and Bachelier normal volatility conventions,
+and payer and receiver swaptions, are supported. The volatility
+bump is configurable through
+`SwaptionVolatilityCurveUltimaOptions`. The bump must be less than
+half of every node volatility to keep all five stencil evaluations
+strictly positive.
+
+Public interface:
+
+- `quant/swaption_volatility_curve_ultima.hpp`
+- `SwaptionVolatilityCurveUltimaOptions`
+- `SwaptionVolatilityCurveUltimaResult`
+- `swaption_volatility_curve_ultima(...)`
+
+Build and run:
+
+```bash
+cmake --build build -j2
+./build/swaption_volatility_curve_ultima
+Unit tests cover direct finite-difference consistency, original
+node ordering, Black and Bachelier conventions, payer and receiver
+swaptions, custom bumps, and invalid curves and bump sizes.
