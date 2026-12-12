@@ -2938,4 +2938,61 @@ cmake --build build -j2
 Unit tests cover matrix symmetry, direct mixed finite differences,
 parallel-convexity consistency, Black and Bachelier conventions,
 payer and receiver swaptions, original curve-node ordering, custom
-bump sizes, zero-price rejection, and invalid bump sizes.
+bump sizes, zero-price rejection, invalid volatility quotes, and invalid bump sizes.
+
+## Swaption Curve Cross-Vanna Analytics
+
+The project calculates the sensitivity of swaption curve risk to
+changes in implied volatility. The normalized key-rate cross-vanna
+for curve node \(i\) is
+
+\[
+\mathcal{V}_i =
+\frac{1}{V_0}
+\frac{\partial^2 V}{\partial y_i\,\partial\sigma},
+\]
+
+where \(V_0\) is the base swaption price, \(y_i\) is the corresponding
+key-rate curve shift, and \(\sigma\) is the quoted volatility.
+
+A four-point central finite difference is used:
+
+\[
+\mathcal{V}_i \approx
+\frac{
+V(y_i+h_y,\sigma+h_\sigma)
+-V(y_i+h_y,\sigma-h_\sigma)
+-V(y_i-h_y,\sigma+h_\sigma)
++V(y_i-h_y,\sigma-h_\sigma)
+}{
+4V_0h_yh_\sigma
+}.
+\]
+
+The same calculation is performed for a parallel shift of all curve
+nodes. Key-rate results are returned in the original curve-node order.
+
+Both Black lognormal and Bachelier normal volatility conventions,
+and payer and receiver swaptions, are supported. Curve and volatility
+bump sizes are independently configurable through
+`SwaptionCurveCrossVannaOptions`. The volatility bump must be smaller
+than the quoted volatility to permit a central difference.
+
+Public interface:
+
+- `quant/swaption_curve_cross_vanna.hpp`
+- `SwaptionCurveCrossVannaOptions`
+- `SwaptionCurveCrossVannaResult`
+- `swaption_curve_cross_vanna(...)`
+
+Build and run:
+
+```bash
+cmake -S . -B build
+cmake --build build -j2
+./build/swaption_curve_cross_vanna
+```
+Unit tests cover direct key-rate and parallel mixed finite differences,
+Black and Bachelier conventions, payer and receiver swaptions,
+original curve-node ordering, invalid volatility quotes, and invalid
+bump sizes.
