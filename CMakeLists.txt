@@ -41,6 +41,7 @@ add_library(quant_finance
     src/swaption_curve_cross_gamma.cpp
     src/swaption_curve_cross_vanna.cpp
     src/swaption_volatility_vomma.cpp
+    src/swaption_volatility_curve_vomma.cpp
     src/bond_analytics.cpp
     src/bond_risk.cpp
     src/interest_rate_derivatives.cpp
@@ -296,6 +297,15 @@ target_link_libraries(swaption_volatility_vomma
     PRIVATE quant_finance
 )
 
+# Swaption volatility-curve vomma analytics
+add_executable(swaption_volatility_curve_vomma
+    examples/swaption_volatility_curve_vomma.cpp
+)
+
+target_link_libraries(swaption_volatility_curve_vomma
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 
@@ -331,6 +341,7 @@ if(BUILD_TESTING)
     tests/test_swaption_curve_cross_gamma.cpp
     tests/test_swaption_curve_cross_vanna.cpp
     tests/test_swaption_volatility_vomma.cpp
+    tests/test_swaption_volatility_curve_vomma.cpp
     tests/test_bond_analytics.cpp
     tests/test_bond_risk.cpp
     tests/test_interest_rate_derivatives.cpp

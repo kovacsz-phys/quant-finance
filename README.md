@@ -3047,3 +3047,61 @@ cmake --build build -j2
 Unit tests cover direct finite-difference consistency, Black and
 Bachelier conventions, payer and receiver swaptions, custom volatility
 bumps, and invalid volatility quotes and bump sizes.
+
+## Swaption Volatility-Curve Vomma Analytics
+
+The project calculates the second-order sensitivity of swaption price
+to changes in individual nodes of an implied-volatility term structure.
+
+The normalized key-rate volatility vomma for node \(i\) is
+
+\[
+\operatorname{Vomma}_{i,\mathrm{norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^2 V}{\partial \sigma_i^2},
+\]
+
+where \(V_0\) is the base swaption price and \(\sigma_i\) is the
+volatility at node \(i\).
+
+The normalized parallel volatility-curve vomma is
+
+\[
+\operatorname{Vomma}_{\mathrm{parallel,norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^2 V}{\partial \sigma_{\mathrm{parallel}}^2}.
+\]
+
+Both sensitivities are calculated using a three-point central
+finite difference:
+
+\[
+\frac{\partial^2 V}{\partial \sigma^2}
+\approx
+\frac{V(\sigma+h)-2V_0+V(\sigma-h)}{h^2}.
+\]
+
+The volatility curve uses linear interpolation between maturity
+nodes and flat extrapolation outside the node range. The swaption's
+expiry determines the interpolated volatility used for pricing.
+
+Key-rate results retain the original input-node ordering. The
+parallel sensitivity shifts every volatility node simultaneously.
+It is not generally equal to the sum of key-rate vommas because
+mixed second-order sensitivities between different nodes are not
+included in that sum.
+
+Both Black lognormal and Bachelier normal volatility conventions,
+and payer and receiver swaptions, are supported. The volatility
+bump is configurable through
+`SwaptionVolatilityCurveVommaOptions`.
+
+Public interface:
+
+- `quant/swaption_volatility_curve_vomma.hpp`
+- `SwaptionVolatilityCurve`
+- `SwaptionVolatilityCurveVommaOptions`
+- `SwaptionVolatilityCurveVommaResult`
+- `swaption_volatility_curve_vomma(...)`
