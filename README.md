@@ -3174,3 +3174,73 @@ cmake --build build -j2
 Unit tests cover direct finite-difference consistency, original
 node ordering, Black and Bachelier conventions, payer and receiver
 swaptions, custom bumps, and invalid curves and bump sizes.
+
+
+## Swaption Volatility-Curve Color Analytics
+
+The project calculates the fourth-order sensitivity of swaption price
+to changes in individual nodes of an implied-volatility term structure.
+
+The normalized key-rate volatility color for node \(i\) is
+
+\[
+\operatorname{Color}_{i,\mathrm{norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^4 V}{\partial \sigma_i^4},
+\]
+
+where \(V_0\) is the base swaption price and \(\sigma_i\) is the
+volatility at node \(i\).
+
+The normalized parallel volatility-curve color is
+
+\[
+\operatorname{Color}_{\mathrm{parallel,norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^4 V}{\partial \sigma_{\mathrm{parallel}}^4}.
+\]
+
+Both sensitivities use a five-point central finite-difference stencil:
+
+\[
+\frac{\partial^4 V}{\partial \sigma^4}
+\approx
+\frac{
+V(\sigma-2h)-4V(\sigma-h)+6V(\sigma)
+-4V(\sigma+h)+V(\sigma+2h)
+}{h^4}.
+\]
+
+The volatility curve uses linear interpolation between maturity
+nodes and flat extrapolation outside the node range. The swaption's
+expiry determines the interpolated volatility used for pricing.
+
+Key-rate results retain the original input-node ordering. The
+parallel sensitivity shifts every volatility node simultaneously.
+It is not generally equal to the sum of key-rate colors because
+mixed fourth-order sensitivities are not included in that sum.
+
+Both Black lognormal and Bachelier normal volatility conventions,
+and payer and receiver swaptions, are supported. The volatility
+bump is configurable through
+`SwaptionVolatilityCurveColorOptions`. The default bump is 0.01;
+it must be less than half of every node volatility to keep all
+five stencil evaluations strictly positive.
+
+Public interface:
+
+- `quant/swaption_volatility_curve_color.hpp`
+- `SwaptionVolatilityCurveColorOptions`
+- `SwaptionVolatilityCurveColorResult`
+- `swaption_volatility_curve_color(...)`
+
+Build and run:
+
+```bash
+cmake --build build -j2
+./build/swaption_volatility_curve_color
+Unit tests cover direct finite-difference consistency, original
+node ordering, Black and Bachelier conventions, payer and receiver
+swaptions, custom bumps, and invalid curves and bump sizes.
