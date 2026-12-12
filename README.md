@@ -2561,3 +2561,152 @@ The implementation is tested against independent repricing with
 bumped model parameters. Tests cover both models, payer and receiver
 swaptions, zero-volatility boundary handling, invalid parameters,
 invalid sensitivity steps, and malformed payment schedules.
+
+
+## Swaption Yield-Curve Risk Analytics
+
+The project provides market-curve-based European swaption pricing and
+yield-curve risk analytics using continuously compounded zero-coupon
+yields.
+
+Unlike the Vasicek and CIR model-parameter sensitivities described
+above, these analytics measure the effect of perturbations to the
+market zero-yield curve.
+
+### Yield-Curve Representation
+
+The implementation uses `ZeroCouponYieldCurve`, which stores:
+
+- Maturities in years.
+- Continuously compounded annualized zero yields.
+
+Discount factors are calculated as
+
+\[
+P(0,T)=e^{-z(T)T},
+\]
+
+where \(z(T)\) is the interpolated continuously compounded zero rate.
+
+Zero rates are linearly interpolated between curve nodes. Flat
+zero-rate extrapolation is used outside the supplied maturity range.
+Curve nodes may be supplied in any order, but maturities must be
+positive and unique.
+
+### European Swaption Pricing
+
+The implementation supports European payer and receiver swaptions
+under two market volatility conventions:
+
+- Black lognormal volatility.
+- Bachelier normal volatility.
+
+The forward swap rate is calculated from the discount curve:
+
+\[
+F =
+\frac{P(0,T_0)-P(0,T_n)}
+{\displaystyle\sum_{i=1}^{n}\Delta_iP(0,T_i)},
+\]
+
+where \(T_0\) is the option expiry, \(T_i\) are the fixed-leg payment
+dates, and \(\Delta_i\) are the corresponding accrual fractions.
+
+The denominator is the fixed-leg swap annuity.
+
+The swaption price is the notional multiplied by the annuity and the
+corresponding option value on the forward swap rate.
+
+Black pricing requires positive forward and strike rates. Bachelier
+pricing also supports negative rates.
+
+The implementation uses a single-curve framework: the same
+zero-coupon curve is used for discounting and forwarding.
+
+### Parallel and Key-Rate DV01
+
+Curve risk is calculated by repricing the swaption after perturbing
+the zero-yield curve.
+
+The parallel DV01 is defined as
+
+\[
+\mathrm{DV01}_{\mathrm{parallel}} =
+\frac{V(\mathbf{z}+\Delta z)-V(\mathbf{z}-\Delta z)}{2},
+\]
+
+where all zero yields are shifted by the default bump
+\(\Delta z=10^{-4}\), corresponding to one basis point.
+
+Key-rate DV01 measures the price change associated with a localized
+one-basis-point shift at each curve maturity.
+
+Triangular interpolation weights distribute each key-rate
+perturbation between adjacent curve nodes. These weights form a
+partition of unity, so the sum of the key-rate DV01s approximates
+the parallel DV01, up to finite-difference numerical error.
+
+The returned risk measures are signed price changes. Their signs
+depend on the swaption, market curve, and volatility convention.
+
+### API
+
+Include the public header:
+
+    #include "quant/swaption_curve_risk.hpp"
+
+Construct a zero-yield curve:
+
+    using namespace quant;
+
+    const ZeroCouponYieldCurve curve{
+        {0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0},
+        {0.028, 0.030, 0.032, 0.034, 0.036, 0.037, 0.038}
+    };
+
+Define a payer swaption with Black lognormal volatility:
+
+    const SwaptionCurveRiskQuote quote{
+        1.0,
+        {2.0, 3.0, 4.0, 5.0},
+        0.035,
+        1'000'000.0,
+        SwaptionType::Payer,
+        0.20,
+        SwaptionVolatilityType::Lognormal
+    };
+
+Calculate its price and curve risk:
+
+    const double price = price_swaption_from_curve(curve, quote);
+
+    const SwaptionCurveRiskResult risk =
+        swaption_curve_risk(curve, quote);
+
+    const double parallel_dv01 = risk.parallel_dv01;
+    const std::vector<double> key_rate_dv01 = risk.key_rate_dv01;
+
+The volatility convention can be changed to
+`SwaptionVolatilityType::Normal` to use Bachelier pricing.
+
+The default curve bump is one basis point. It can be adjusted through
+`SwaptionCurveRiskOptions`.
+
+### Example
+
+Build and run:
+
+    cmake --build build -j2
+    ./build/swaption_curve_risk
+
+The example reports Black and Bachelier swaption prices, parallel
+DV01, individual key-rate DV01s, and the difference between aggregate
+key-rate and parallel risk.
+
+### Validation
+
+The unit tests cover zero-rate interpolation, discount factors,
+unsorted curve nodes, Black and Bachelier pricing, payer-receiver
+parity, negative-rate support, parallel and key-rate risk, aggregation
+of key-rate risk, original curve-node ordering, zero-volatility
+pricing, and invalid input handling.
