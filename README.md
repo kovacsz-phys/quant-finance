@@ -2496,3 +2496,68 @@ which accepts `CIRParameters` and `CIRCalibrationBounds`.
 The returned calibration result includes the calibrated model
 parameters, root-mean-square pricing error, iteration count, and
 convergence status.
+
+
+## Interest-Rate Derivative Risk Analytics
+
+The project provides finite-difference model-parameter sensitivities for
+European swaptions under the Vasicek and Cox–Ingersoll–Ross (CIR)
+short-rate models.
+
+### Model-Parameter Sensitivities
+
+For a swaption price \(V\), the implementation estimates sensitivities
+with respect to the three short-rate model parameters:
+
+- Mean-reversion rate (\(\kappa\)).
+- Long-run mean rate (\(\theta\)).
+- Short-rate volatility (\(\sigma\)).
+
+The derivatives are calculated numerically using finite differences.
+Central differences are used when both parameter perturbations remain
+inside the valid parameter domain. Forward differences are used at
+lower parameter boundaries, including zero volatility.
+
+The default perturbation size is \(10^{-5}\) for each parameter and can
+be adjusted through `SwaptionSensitivityOptions`.
+
+### Supported Models
+
+The API provides:
+
+- `vasicek_swaption_model_sensitivities`
+- `cir_swaption_model_sensitivities`
+
+Both functions return a `SwaptionModelSensitivities` structure
+containing the model price and the three parameter sensitivities.
+
+Prices are calculated using the analytical coupon-bond option
+(Jamshidian decomposition) implementations. The market price stored
+in the input quote is not used in the risk calculation.
+
+### Interpretation
+
+These quantities measure the sensitivity of the swaption price to
+changes in the short-rate model parameters. They are not yield-curve
+DV01 or key-rate duration measures.
+
+Curve-based risk analytics require explicit yield-curve perturbations
+and are treated separately.
+
+### Example
+
+Build and run the example:
+
+    cmake --build build -j2
+    ./build/interest_rate_derivative_risk
+
+The example reports the payer swaption price and its mean-reversion,
+long-run-rate, and volatility sensitivities under both Vasicek and
+CIR parameterizations.
+
+### Validation
+
+The implementation is tested against independent repricing with
+bumped model parameters. Tests cover both models, payer and receiver
+swaptions, zero-volatility boundary handling, invalid parameters,
+invalid sensitivity steps, and malformed payment schedules.

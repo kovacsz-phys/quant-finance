@@ -34,6 +34,7 @@ add_library(quant_finance
     src/cir.cpp
     src/interest_rate_calibration.cpp
     src/interest_rate_derivative_calibration.cpp
+    src/interest_rate_derivative_risk.cpp
     src/bond_analytics.cpp
     src/bond_risk.cpp
     src/interest_rate_derivatives.cpp
@@ -202,6 +203,14 @@ target_link_libraries(interest_rate_derivatives
     PRIVATE quant_finance
 )
 
+add_executable(interest_rate_derivative_risk
+    examples/interest_rate_derivative_risk.cpp
+)
+
+target_link_libraries(interest_rate_derivative_risk
+    PRIVATE quant_finance
+)
+
 # Monte Carlo validation of analytical zero-coupon bond prices
 add_executable(zero_coupon_mc_validation
     examples/zero_coupon_mc_validation.cpp
@@ -256,6 +265,7 @@ if(BUILD_TESTING)
     tests/test_cir.cpp
     tests/test_interest_rate_calibration.cpp
     tests/test_interest_rate_derivative_calibration.cpp
+    tests/test_interest_rate_derivative_risk.cpp
     tests/test_bond_analytics.cpp
     tests/test_bond_risk.cpp
     tests/test_interest_rate_derivatives.cpp
