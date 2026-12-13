@@ -29,13 +29,20 @@ struct SwaptionVolatilityCurveCrossUltimaSparseResult {
     // Normalized third derivative for a simultaneous parallel shift.
     double parallel_ultima;
 
-    // Only unique nonzero components are stored.
-    // Indices follow the original volatility-curve input order.
+    // Stores unique nonzero components using canonical indices i <= j <= k.
+    // Indices refer to the original volatility-curve input order.
+    //
+    // For a single swaption with piecewise-linear volatility interpolation,
+    // at most four components are nonzero: two diagonal and two
+    // repeated-index mixed components. Exact-node and flat-extrapolation
+    // cases require only one component.
     std::vector<SwaptionVolatilityCurveCrossUltimaComponent>
         components;
 
-    // Retrieves any tensor entry, including symmetric permutations.
-    // Returns zero for components not explicitly stored.
+    // Retrieves a tensor entry in any index order. Symmetric permutations
+    // resolve to the same stored component. Unstored entries return zero.
+    // Lookup is linear in the number of stored components, which is bounded
+    // by four for this single-swaption interpolation problem.
     double get(std::size_t i, std::size_t j, std::size_t k) const
     {
         std::array<std::size_t, 3> indices{i, j, k};

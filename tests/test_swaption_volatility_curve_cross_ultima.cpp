@@ -892,4 +892,114 @@ TEST(SwaptionVolatilityCurveCrossUltimaTest,
                 original_result.get(2, 2, 2), 1.0e-8);
 }
 
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     SparseExactNodeUsesOnlyMatchingNode)
+{
+    const auto yield_curve = make_yield_curve();
+    const auto curve = make_volatility_curve();
+
+    auto quote = make_quote();
+    quote.expiry = 1.0;
+    quote.payment_times = {2.0, 3.0, 4.0, 5.0};
+
+    const auto result =
+        swaption_volatility_curve_cross_ultima_sparse(
+            yield_curve, curve, quote);
+
+    constexpr std::size_t exact_node = 1;
+
+    ASSERT_EQ(result.components.size(), 1U);
+
+    EXPECT_EQ(result.components[0].i, exact_node);
+    EXPECT_EQ(result.components[0].j, exact_node);
+    EXPECT_EQ(result.components[0].k, exact_node);
+
+    EXPECT_DOUBLE_EQ(
+        result.get(exact_node, exact_node, exact_node),
+        result.parallel_ultima);
+
+    EXPECT_DOUBLE_EQ(result.get(0, 0, 0), 0.0);
+    EXPECT_DOUBLE_EQ(result.get(1, 1, 2), 0.0);
+    EXPECT_DOUBLE_EQ(result.get(2, 2, 2), 0.0);
+}
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     SparseStorageRemainsBoundedForLargeCurves)
+{
+    constexpr std::size_t node_count = 2048;
+
+    SwaptionVolatilityCurve curve;
+    curve.maturities.reserve(node_count);
+    curve.volatilities.reserve(node_count);
+
+    for (std::size_t i = 0; i < node_count; ++i) {
+        const double maturity =
+            i == 0
+                ? 0.5
+                : 2.0 + 8.0 *
+                    static_cast<double>(i - 1) /
+                    static_cast<double>(node_count - 2);
+
+        curve.maturities.push_back(maturity);
+        curve.volatilities.push_back(0.20);
+    }
+
+    const auto result =
+        swaption_volatility_curve_cross_ultima_sparse(
+            make_yield_curve(), curve, make_quote());
+
+    EXPECT_GT(result.price, 0.0);
+    EXPECT_TRUE(std::isfinite(result.parallel_ultima));
+
+    EXPECT_LE(result.components.size(), 4U);
+
+    for (const auto& component : result.components) {
+        EXPECT_LT(component.i, node_count);
+        EXPECT_LT(component.j, node_count);
+        EXPECT_LT(component.k, node_count);
+
+        EXPECT_LE(component.i, component.j);
+        EXPECT_LE(component.j, component.k);
+
+        EXPECT_TRUE(std::isfinite(component.value));
+    }
+}
+
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     SparseExactNodeExpiryStoresOneComponent)
+{
+    const auto yield_curve = make_yield_curve();
+    const auto curve = make_volatility_curve();
+
+    auto quote = make_quote();
+    quote.expiry = 2.0;
+    quote.payment_times = {3.0, 4.0, 5.0, 6.0};
+
+    const auto result =
+        swaption_volatility_curve_cross_ultima_sparse(
+            yield_curve, curve, quote);
+
+    const auto node = std::find(
+        curve.maturities.begin(),
+        curve.maturities.end(),
+        quote.expiry);
+
+    ASSERT_NE(node, curve.maturities.end());
+
+    const auto index = static_cast<std::size_t>(
+        std::distance(curve.maturities.begin(), node));
+
+    ASSERT_EQ(result.components.size(), 1U);
+
+    EXPECT_EQ(result.components[0].i, index);
+    EXPECT_EQ(result.components[0].j, index);
+    EXPECT_EQ(result.components[0].k, index);
+
+    EXPECT_DOUBLE_EQ(
+        result.get(index, index, index),
+        result.parallel_ultima);
+}
+
 } // namespace quant

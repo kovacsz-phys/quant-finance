@@ -3686,47 +3686,103 @@ The sparse result stores at most four components for this single-
 swaption interpolation problem, avoiding the dense tensor's
 \(O(n^3)\) storage and initialization cost.
 
+Sparse API guarantees:
+
+- Components use canonical indices \(i \leq j \leq k\), with indices
+  referring to the original volatility-curve input order.
+- Symmetric permutations are resolved by the sparse result's `get(i, j, k)`
+  accessor; absent components return zero.
+- With piecewise-linear interpolation, at most four components are stored
+  for a single swaption. Exact-node and flat-extrapolation cases store
+  one component.
+- Sparse component storage is independent of the total number of
+  volatility-curve nodes for this single-swaption calculation.
+- The dense interface remains available when a full tensor is required.
+
 ## Sparse Versus Dense Cross-Ultima Benchmark
 
 A dedicated benchmark compares the sparse and dense cross-ultima
 interfaces using identical market data, volatility curves, and
-finite-difference settings.
+finite-difference settings. It evaluates three interpolation scenarios:
+
+1. Interior interpolation: expiry of 1.5 years, strictly between the
+   first two volatility nodes.
+2. Exact volatility node: expiry of 2.0 years, matching a curve node.
+3. Flat extrapolation: expiry of 12.0 years, beyond the final curve node.
 
 Benchmark methodology:
 
 - One warm-up run followed by five measured runs per implementation.
 - Median runtime reported.
 - Curve sizes of 5, 10, 20, 40, 80, 120, and 160 nodes.
-- Expiry of 1.5 years, strictly between the first two volatility nodes.
-- Four unique sparse components for every tested curve size.
 - Numerical agreement checked across every dense tensor entry and
   the corresponding sparse lookup outside the timed sections.
 - Memory estimates include numerical payload and nested vector
   element objects, but exclude allocator bookkeeping.
 
-Representative benchmark results:
+### Interior interpolation
+
+Four unique sparse components are stored for every tested curve size.
 
 | Nodes | Sparse components | Sparse runtime (ms) | Dense runtime (ms) | Speedup | Sparse bytes | Dense bytes |
 |------:|------------------:|--------------------:|-------------------:|--------:|-------------:|------------:|
-| 5     | 4 | 0.01886 | 0.02016 | 1.07x | 128 | 1,720 |
-| 10    | 4 | 0.01882 | 0.02214 | 1.18x | 128 | 10,640 |
-| 20    | 4 | 0.02157 | 0.06875 | 3.19x | 128 | 74,080 |
-| 40    | 4 | 0.02809 | 0.21387 | 7.61x | 128 | 551,360 |
-| 80    | 4 | 0.02476 | 2.00757 | 81.09x | 128 | 4,251,520 |
-| 120   | 4 | 0.02660 | 6.68368 | 251.31x | 128 | 14,172,480 |
-| 160   | 4 | 0.02861 | 15.31965 | 535.50x | 128 | 33,386,240 |
+| 5     | 4 | 0.06504 | 0.06738 | 1.04x | 128 | 1,720 |
+| 10    | 4 | 0.07036 | 0.08035 | 1.14x | 128 | 10,640 |
+| 20    | 4 | 0.05983 | 0.10178 | 1.70x | 128 | 74,080 |
+| 40    | 4 | 0.06696 | 0.63898 | 9.54x | 128 | 551,360 |
+| 80    | 4 | 0.02724 | 2.01927 | 74.13x | 128 | 4,251,520 |
+| 120   | 4 | 0.02673 | 6.48734 | 242.68x | 128 | 14,172,480 |
+| 160   | 4 | 0.02767 | 15.17494 | 548.47x | 128 | 33,386,240 |
 
-At 160 nodes, the sparse implementation is approximately 535 times
-faster than the dense implementation in this benchmark. Its stored
-component payload remains 128 bytes, while the estimated dense tensor
-storage reaches approximately 31.85 MiB.
+### Exact volatility node
 
-The sparse implementation's runtime remains approximately constant
-over the tested curve sizes. The dense implementation incurs increasing
-allocation and initialization costs associated with its cubic tensor.
+Only one sparse component is required because the expiry coincides
+with a volatility-curve node.
+
+| Nodes | Sparse components | Sparse runtime (ms) | Dense runtime (ms) | Speedup | Sparse bytes | Dense bytes |
+|------:|------------------:|--------------------:|-------------------:|--------:|-------------:|------------:|
+| 5     | 1 | 0.00387 | 0.00480 | 1.24x | 32 | 1,720 |
+| 10    | 1 | 0.00400 | 0.00708 | 1.77x | 32 | 10,640 |
+| 20    | 1 | 0.00421 | 0.01597 | 3.79x | 32 | 74,080 |
+| 40    | 1 | 0.01065 | 0.19981 | 18.76x | 32 | 551,360 |
+| 80    | 1 | 0.01013 | 1.89994 | 187.57x | 32 | 4,251,520 |
+| 120   | 1 | 0.01306 | 6.40590 | 490.38x | 32 | 14,172,480 |
+| 160   | 1 | 0.01589 | 15.08485 | 949.27x | 32 | 33,386,240 |
+
+### Flat extrapolation
+
+Only one sparse component is required when the expiry lies beyond
+the final volatility node and flat extrapolation applies.
+
+| Nodes | Sparse components | Sparse runtime (ms) | Dense runtime (ms) | Speedup | Sparse bytes | Dense bytes |
+|------:|------------------:|--------------------:|-------------------:|--------:|-------------:|------------:|
+| 5     | 1 | 0.01581 | 0.01872 | 1.18x | 32 | 1,720 |
+| 10    | 1 | 0.01741 | 0.02769 | 1.59x | 32 | 10,640 |
+| 20    | 1 | 0.01721 | 0.05656 | 3.29x | 32 | 74,080 |
+| 40    | 1 | 0.01775 | 0.29193 | 16.45x | 32 | 551,360 |
+| 80    | 1 | 0.01173 | 1.93218 | 164.76x | 32 | 4,251,520 |
+| 120   | 1 | 0.01267 | 6.53250 | 515.67x | 32 | 14,172,480 |
+| 160   | 1 | 0.01396 | 15.35341 | 1099.58x | 32 | 33,386,240 |
+
+At 160 nodes, the measured sparse implementation is approximately:
+
+- 548 times faster for interior interpolation.
+- 949 times faster for an exact-node expiry.
+- 1,100 times faster for flat extrapolation.
+
+Sparse component storage remains bounded at 128 bytes for interior
+interpolation and 32 bytes for the one-component cases. In contrast,
+the estimated dense tensor storage reaches 33,386,240 bytes
+(approximately 31.85 MiB).
+
+The results demonstrate that sparse storage depends on the local
+interpolation support rather than the total number of volatility-curve
+nodes. The dense implementation incurs increasing allocation and
+initialization costs associated with its cubic tensor.
 
 These are measurements from a particular machine and build
-configuration, not universal performance guarantees. The memory
+configuration, not universal performance guarantees. Runtime results
+can vary with compiler, optimization settings, and system load. Memory
 estimates describe container storage rather than total process memory.
 
 Run the benchmark with:

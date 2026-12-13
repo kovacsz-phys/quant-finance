@@ -103,7 +103,7 @@ int main()
         {0.030, 0.032, 0.035, 0.040, 0.042}
     };
 
-    const SwaptionCurveRiskQuote quote{
+    const SwaptionCurveRiskQuote base_quote{
         1.5,
         {2.0, 3.0, 4.0, 5.0},
         0.04,
@@ -112,6 +112,25 @@ int main()
         0.20,
         SwaptionVolatilityType::Lognormal
     };
+
+    struct Scenario {
+        const char* name;
+        SwaptionCurveRiskQuote quote;
+    };
+
+    auto exact_node_quote = base_quote;
+    exact_node_quote.expiry = 2.0;
+    exact_node_quote.payment_times = {3.0, 4.0, 5.0, 6.0};
+
+    auto flat_extrapolation_quote = base_quote;
+    flat_extrapolation_quote.expiry = 12.0;
+    flat_extrapolation_quote.payment_times = {13.0, 14.0, 15.0, 16.0};
+
+    const std::array<Scenario, 3> scenarios{{
+        {"Interior interpolation", base_quote},
+        {"Exact volatility node", exact_node_quote},
+        {"Flat extrapolation", flat_extrapolation_quote}
+    }};
 
     constexpr std::array<std::size_t, 7> node_counts{
         5, 10, 20, 40, 80, 120, 160
@@ -127,98 +146,102 @@ int main()
     std::cout << "Sparse versus dense swaption cross-ultima benchmark\n";
     std::cout << "Median of " << repetitions
               << " measured runs after one warm-up\n";
-    std::cout << "Expiry is between the first two volatility nodes.\n";
     std::cout << "Memory estimates exclude allocator bookkeeping.\n\n";
 
     std::cout << std::fixed << std::setprecision(5);
 
-    std::cout
-        << std::setw(8) << "Nodes"
-        << std::setw(13) << "Components"
-        << std::setw(15) << "Sparse ms"
-        << std::setw(15) << "Dense ms"
-        << std::setw(13) << "Speedup"
-        << std::setw(16) << "Sparse bytes"
-        << std::setw(16) << "Dense bytes"
-        << '\n';
+    for (const auto& scenario : scenarios) {
+        std::cout << "\n=== " << scenario.name << " ===\n";
+        std::cout << "Expiry: " << scenario.quote.expiry << '\n';
 
-    for (const std::size_t n : node_counts) {
-        const auto curve = make_volatility_curve(n);
+        std::cout
+            << std::setw(8) << "Nodes"
+            << std::setw(13) << "Components"
+            << std::setw(15) << "Sparse ms"
+            << std::setw(15) << "Dense ms"
+            << std::setw(13) << "Speedup"
+            << std::setw(16) << "Sparse bytes"
+            << std::setw(16) << "Dense bytes"
+            << '\n';
 
-        // Warm-up both implementations.
-        const auto sparse_warmup =
-            swaption_volatility_curve_cross_ultima_sparse(
-                yield_curve, curve, quote, options);
+        for (const std::size_t n : node_counts) {
+            const auto curve = make_volatility_curve(n);
 
-        const auto dense_warmup =
-            swaption_volatility_curve_cross_ultima(
-                yield_curve, curve, quote, options);
-
-        if (!results_agree(dense_warmup, sparse_warmup, n)) {
-            std::cerr << "Numerical mismatch during warm-up at "
-                      << n << " nodes.\n";
-            return 1;
-        }
-
-        checksum += sparse_warmup.price
-            + sparse_warmup.parallel_ultima
-            + dense_warmup.price
-            + dense_warmup.parallel_ultima;
-
-        std::vector<double> sparse_timings;
-        std::vector<double> dense_timings;
-
-        sparse_timings.reserve(repetitions);
-        dense_timings.reserve(repetitions);
-
-        for (std::size_t run = 0; run < repetitions; ++run) {
-            auto start = Clock::now();
-
-            const auto sparse =
+            const auto sparse_warmup =
                 swaption_volatility_curve_cross_ultima_sparse(
-                    yield_curve, curve, quote, options);
+                    yield_curve, curve, scenario.quote, options);
 
-            auto stop = Clock::now();
-            sparse_timings.push_back(elapsed_ms(start, stop));
-
-            start = Clock::now();
-
-            const auto dense =
+            const auto dense_warmup =
                 swaption_volatility_curve_cross_ultima(
-                    yield_curve, curve, quote, options);
+                    yield_curve, curve, scenario.quote, options);
 
-            stop = Clock::now();
-            dense_timings.push_back(elapsed_ms(start, stop));
-
-            if (!results_agree(dense, sparse, n)) {
-                std::cerr << "Numerical mismatch at "
-                          << n << " nodes.\n";
+            if (!results_agree(dense_warmup, sparse_warmup, n)) {
+                std::cerr << "Numerical mismatch during warm-up: "
+                          << scenario.name << ", " << n << " nodes.\n";
                 return 1;
             }
 
-            checksum += sparse.price + sparse.parallel_ultima
-                + dense.price + dense.parallel_ultima;
+            checksum += sparse_warmup.price
+                + sparse_warmup.parallel_ultima
+                + dense_warmup.price
+                + dense_warmup.parallel_ultima;
+
+            std::vector<double> sparse_timings;
+            std::vector<double> dense_timings;
+
+            sparse_timings.reserve(repetitions);
+            dense_timings.reserve(repetitions);
+
+            for (std::size_t run = 0; run < repetitions; ++run) {
+                auto start = Clock::now();
+
+                const auto sparse =
+                    swaption_volatility_curve_cross_ultima_sparse(
+                        yield_curve, curve, scenario.quote, options);
+
+                auto stop = Clock::now();
+                sparse_timings.push_back(elapsed_ms(start, stop));
+
+                start = Clock::now();
+
+                const auto dense =
+                    swaption_volatility_curve_cross_ultima(
+                        yield_curve, curve, scenario.quote, options);
+
+                stop = Clock::now();
+                dense_timings.push_back(elapsed_ms(start, stop));
+
+                if (!results_agree(dense, sparse, n)) {
+                    std::cerr << "Numerical mismatch: "
+                              << scenario.name << ", "
+                              << n << " nodes.\n";
+                    return 1;
+                }
+
+                checksum += sparse.price + sparse.parallel_ultima
+                    + dense.price + dense.parallel_ultima;
+            }
+
+            const double sparse_ms = median(sparse_timings);
+            const double dense_ms = median(dense_timings);
+
+            const double speedup =
+                sparse_ms > 0.0 ? dense_ms / sparse_ms : 0.0;
+
+            const auto sparse_result =
+                swaption_volatility_curve_cross_ultima_sparse(
+                    yield_curve, curve, scenario.quote, options);
+
+            std::cout
+                << std::setw(8) << n
+                << std::setw(13) << sparse_result.components.size()
+                << std::setw(15) << sparse_ms
+                << std::setw(15) << dense_ms
+                << std::setw(13) << speedup
+                << std::setw(16) << sparse_storage_bytes(sparse_result)
+                << std::setw(16) << dense_storage_bytes(n)
+                << '\n';
         }
-
-        const double sparse_ms = median(sparse_timings);
-        const double dense_ms = median(dense_timings);
-
-        const double speedup =
-            sparse_ms > 0.0 ? dense_ms / sparse_ms : 0.0;
-
-        const auto sparse_result =
-            swaption_volatility_curve_cross_ultima_sparse(
-                yield_curve, curve, quote, options);
-
-        std::cout
-            << std::setw(8) << n
-            << std::setw(13) << sparse_result.components.size()
-            << std::setw(15) << sparse_ms
-            << std::setw(15) << dense_ms
-            << std::setw(13) << speedup
-            << std::setw(16) << sparse_storage_bytes(sparse_result)
-            << std::setw(16) << dense_storage_bytes(n)
-            << '\n';
     }
 
     std::cout << "\nBenchmark checksum: " << checksum << '\n';
