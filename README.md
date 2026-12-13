@@ -3316,3 +3316,75 @@ cmake --build build -j2
 Unit tests cover direct finite-difference consistency, original
 node ordering, Black and Bachelier conventions, payer and receiver
 swaptions, custom bumps, and invalid curves and bump sizes.
+
+## Swaption Volatility-Curve Jerk Analytics
+
+The project calculates normalized sixth-order sensitivity of swaption
+price to changes in an implied-volatility term structure.
+
+The normalized key-rate sensitivity for volatility node \(i\) is
+
+\[
+\operatorname{Jerk}_{i,\mathrm{norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^6 V}{\partial \sigma_i^6},
+\]
+
+where \(V_0\) is the base swaption price and \(\sigma_i\) is the
+volatility at node \(i\).
+
+The normalized parallel volatility-curve sensitivity is
+
+\[
+\operatorname{Jerk}_{\mathrm{parallel,norm}}
+=
+\frac{1}{V_0}
+\frac{\partial^6 V}{\partial \sigma_{\mathrm{parallel}}^6}.
+\]
+
+Both sensitivities use the seven-point central finite-difference stencil:
+
+\[
+\frac{\partial^6 V}{\partial \sigma^6}
+\approx
+\frac{
+V(\sigma-3h)-6V(\sigma-2h)+15V(\sigma-h)-20V(\sigma)
++15V(\sigma+h)-6V(\sigma+2h)+V(\sigma+3h)
+}{h^6}.
+\]
+
+The volatility curve uses linear interpolation between maturity
+nodes and flat extrapolation outside the node range. The swaption's
+expiry determines the interpolated volatility used for pricing.
+
+Key-rate results retain the original input-node ordering. The
+parallel sensitivity shifts every volatility node simultaneously.
+It is not generally equal to the sum of key-rate sensitivities because
+mixed sixth-order sensitivities are not included in that sum.
+
+Both Black lognormal and Bachelier normal volatility conventions,
+and payer and receiver swaptions, are supported. The volatility
+bump is configurable through
+`SwaptionVolatilityCurveJerkOptions`. The default bump is 0.01;
+it must be less than one third of every node volatility to keep all
+stencil evaluations strictly positive.
+
+Long-double accumulation is used for the finite-difference numerator
+to reduce intermediate cancellation.
+
+Public interface:
+
+- `quant/swaption_volatility_curve_jerk.hpp`
+- `SwaptionVolatilityCurveJerkOptions`
+- `SwaptionVolatilityCurveJerkResult`
+- `swaption_volatility_curve_jerk(...)`
+
+Build and run:
+
+```bash
+cmake --build build -j2
+./build/swaption_volatility_curve_jerk
+Unit tests cover direct finite-difference consistency, original
+node ordering, Black and Bachelier conventions, payer and receiver
+swaptions, custom bumps, and invalid curves and bump sizes.
