@@ -4,7 +4,6 @@
 #include <array>
 #include <cmath>
 #include <stdexcept>
-#include <utility>
 #include <vector>
 
 namespace quant {
@@ -14,6 +13,12 @@ struct VolatilityNode {
     double maturity;
     double volatility;
     std::size_t original_index;
+};
+
+struct InterpolationSupport {
+    std::array<std::size_t, 2> indices{};
+    std::array<double, 2> weights{};
+    std::size_t count = 0;
 };
 
 std::vector<VolatilityNode> sorted_nodes(
@@ -57,7 +62,7 @@ std::vector<VolatilityNode> sorted_nodes(
     return nodes;
 }
 
-double interpolate_volatility(
+InterpolationSupport interpolation_support(
     const std::vector<VolatilityNode>& nodes,
     double maturity)
 {
@@ -67,12 +72,21 @@ double interpolate_volatility(
             "and non-negative");
     }
 
+    InterpolationSupport support;
+
+    // Flat extrapolation: only one node is active.
     if (maturity <= nodes.front().maturity) {
-        return nodes.front().volatility;
+        support.indices[0] = nodes.front().original_index;
+        support.weights[0] = 1.0;
+        support.count = 1;
+        return support;
     }
 
     if (maturity >= nodes.back().maturity) {
-        return nodes.back().volatility;
+        support.indices[0] = nodes.back().original_index;
+        support.weights[0] = 1.0;
+        support.count = 1;
+        return support;
     }
 
     const auto upper = std::upper_bound(
@@ -82,61 +96,76 @@ double interpolate_volatility(
         });
 
     const auto lower = upper - 1;
-    const double weight =
+
+    const double upper_weight =
         (maturity - lower->maturity) /
         (upper->maturity - lower->maturity);
 
-    return lower->volatility +
-           weight * (upper->volatility - lower->volatility);
-}
+    const double lower_weight = 1.0 - upper_weight;
 
-double price_with_curve(
-    const ZeroCouponYieldCurve& yield_curve,
-    const SwaptionVolatilityCurve& volatility_curve,
-    const SwaptionCurveRiskQuote& quote)
-{
-    const auto nodes = sorted_nodes(volatility_curve);
+    support.indices[0] = lower->original_index;
+    support.weights[0] = lower_weight;
+    support.count = 1;
 
-    auto adjusted_quote = quote;
-    adjusted_quote.volatility =
-        interpolate_volatility(nodes, quote.expiry);
-
-    return price_swaption_from_curve(yield_curve, adjusted_quote);
-}
-
-SwaptionVolatilityCurve bumped_curve(
-    const SwaptionVolatilityCurve& curve,
-    const std::vector<std::pair<std::size_t, double>>& bumps)
-{
-    auto bumped = curve;
-
-    for (const auto& [index, amount] : bumps) {
-        bumped.volatilities[index] += amount;
+    // At an exact curve node, the upper-node weight is zero.
+    if (upper_weight > 0.0) {
+        support.indices[1] = upper->original_index;
+        support.weights[1] = upper_weight;
+        support.count = 2;
     }
 
-    return bumped;
+    return support;
 }
 
-double price_with_bumps(
-    const ZeroCouponYieldCurve& yield_curve,
+double supported_volatility(
     const SwaptionVolatilityCurve& curve,
-    const SwaptionCurveRiskQuote& quote,
-    const std::vector<std::pair<std::size_t, double>>& bumps)
+    const InterpolationSupport& support)
 {
-    return price_with_curve(
-        yield_curve, bumped_curve(curve, bumps), quote);
+    double volatility = 0.0;
+
+    for (std::size_t i = 0; i < support.count; ++i) {
+        volatility += support.weights[i] *
+                      curve.volatilities[support.indices[i]];
+    }
+
+    return volatility;
 }
+
+class SupportedSwaptionPricer {
+public:
+    SupportedSwaptionPricer(
+        const ZeroCouponYieldCurve& yield_curve,
+        const SwaptionCurveRiskQuote& quote,
+        double base_volatility)
+        : yield_curve_(yield_curve),
+          quote_(quote)
+    {
+        quote_.volatility = base_volatility;
+    }
+
+    double price(double volatility_shift = 0.0) const
+    {
+        auto adjusted_quote = quote_;
+        adjusted_quote.volatility += volatility_shift;
+
+        return price_swaption_from_curve(
+            yield_curve_, adjusted_quote);
+    }
+
+private:
+    const ZeroCouponYieldCurve& yield_curve_;
+    SwaptionCurveRiskQuote quote_;
+};
 
 double normalized_value(
     long double numerator,
     double base_price,
-    double bump,
-    double stencil_factor)
+    double bump)
 {
     const long double h = static_cast<long double>(bump);
+
     const long double denominator =
-        static_cast<long double>(base_price) *
-        static_cast<long double>(stencil_factor) *
+        2.0L * static_cast<long double>(base_price) *
         h * h * h;
 
     if (!std::isfinite(numerator) ||
@@ -155,23 +184,20 @@ double normalized_value(
     return value;
 }
 
-// Five-point central third derivative for three identical indices.
+// Five-point central third derivative with the original
+// curve-node bump h. The effective scalar-volatility bump is w*h.
 double diagonal_ultima(
-    const ZeroCouponYieldCurve& yield_curve,
-    const SwaptionVolatilityCurve& curve,
-    const SwaptionCurveRiskQuote& quote,
-    std::size_t index,
+    const SupportedSwaptionPricer& pricer,
+    double weight,
     double bump,
     double base_price)
 {
-    const double p2 = price_with_bumps(
-        yield_curve, curve, quote, {{index, 2.0 * bump}});
-    const double p1 = price_with_bumps(
-        yield_curve, curve, quote, {{index, bump}});
-    const double m1 = price_with_bumps(
-        yield_curve, curve, quote, {{index, -bump}});
-    const double m2 = price_with_bumps(
-        yield_curve, curve, quote, {{index, -2.0 * bump}});
+    const double h = weight * bump;
+
+    const double p2 = pricer.price(2.0 * h);
+    const double p1 = pricer.price(h);
+    const double m1 = pricer.price(-h);
+    const double m2 = pricer.price(-2.0 * h);
 
     const long double numerator =
         static_cast<long double>(p2) -
@@ -179,39 +205,28 @@ double diagonal_ultima(
         2.0L * static_cast<long double>(m1) -
         static_cast<long double>(m2);
 
-    return normalized_value(
-        numerator, base_price, bump, 2.0);
+    return normalized_value(numerator, base_price, bump);
 }
 
-// Mixed third derivative with two identical indices.
-// The second difference in the repeated index is differentiated
-// centrally with respect to the remaining index.
+// Six-point mixed stencil. Each node has its own effective
+// scalar-volatility increment, determined by its interpolation weight.
 double repeated_index_ultima(
-    const ZeroCouponYieldCurve& yield_curve,
-    const SwaptionVolatilityCurve& curve,
-    const SwaptionCurveRiskQuote& quote,
-    std::size_t repeated,
-    std::size_t distinct,
+    const SupportedSwaptionPricer& pricer,
+    double repeated_weight,
+    double distinct_weight,
     double bump,
     double base_price)
 {
-    const double pp = price_with_bumps(
-        yield_curve, curve, quote,
-        {{repeated, bump}, {distinct, bump}});
-    const double zp = price_with_bumps(
-        yield_curve, curve, quote, {{distinct, bump}});
-    const double mp = price_with_bumps(
-        yield_curve, curve, quote,
-        {{repeated, -bump}, {distinct, bump}});
+    const double a = repeated_weight * bump;
+    const double b = distinct_weight * bump;
 
-    const double pm = price_with_bumps(
-        yield_curve, curve, quote,
-        {{repeated, bump}, {distinct, -bump}});
-    const double zm = price_with_bumps(
-        yield_curve, curve, quote, {{distinct, -bump}});
-    const double mm = price_with_bumps(
-        yield_curve, curve, quote,
-        {{repeated, -bump}, {distinct, -bump}});
+    const double pp = pricer.price(a + b);
+    const double zp = pricer.price(b);
+    const double mp = pricer.price(-a + b);
+
+    const double pm = pricer.price(a - b);
+    const double zm = pricer.price(-b);
+    const double mm = pricer.price(-a - b);
 
     const long double numerator =
         static_cast<long double>(pp) -
@@ -221,43 +236,7 @@ double repeated_index_ultima(
         2.0L * static_cast<long double>(zm) -
         static_cast<long double>(mm);
 
-    return normalized_value(
-        numerator, base_price, bump, 2.0);
-}
-
-// Eight-corner central stencil for three distinct indices.
-double distinct_index_ultima(
-    const ZeroCouponYieldCurve& yield_curve,
-    const SwaptionVolatilityCurve& curve,
-    const SwaptionCurveRiskQuote& quote,
-    std::size_t i,
-    std::size_t j,
-    std::size_t k,
-    double bump,
-    double base_price)
-{
-    long double numerator = 0.0L;
-
-    for (int si : {-1, 1}) {
-        for (int sj : {-1, 1}) {
-            for (int sk : {-1, 1}) {
-                const double price = price_with_bumps(
-                    yield_curve, curve, quote,
-                    {
-                        {i, static_cast<double>(si) * bump},
-                        {j, static_cast<double>(sj) * bump},
-                        {k, static_cast<double>(sk) * bump}
-                    });
-
-                const int sign = si * sj * sk;
-                numerator += static_cast<long double>(sign) *
-                             static_cast<long double>(price);
-            }
-        }
-    }
-
-    return normalized_value(
-        numerator, base_price, bump, 8.0);
+    return normalized_value(numerator, base_price, bump);
 }
 
 void assign_symmetric(
@@ -268,13 +247,13 @@ void assign_symmetric(
     double value)
 {
     std::array<std::size_t, 3> indices{i, j, k};
+    std::sort(indices.begin(), indices.end());
 
     do {
         tensor[indices[0]][indices[1]][indices[2]] = value;
     } while (std::next_permutation(
         indices.begin(), indices.end()));
 }
-
 
 } // namespace
 
@@ -302,8 +281,16 @@ swaption_volatility_curve_cross_ultima(
         }
     }
 
-    const double base_price =
-        price_with_curve(yield_curve, volatility_curve, quote);
+    const auto support =
+        interpolation_support(nodes, quote.expiry);
+
+    const double base_volatility =
+        supported_volatility(volatility_curve, support);
+
+    const SupportedSwaptionPricer pricer(
+        yield_curve, quote, base_volatility);
+
+    const double base_price = pricer.price();
 
     if (!std::isfinite(base_price) || base_price <= 0.0) {
         throw std::domain_error(
@@ -318,44 +305,45 @@ swaption_volatility_curve_cross_ultima(
         n, std::vector<std::vector<double>>(
             n, std::vector<double>(n, 0.0)));
 
-    // Calculate each unique index combination and populate
-    // all corresponding tensor permutations.
-    for (std::size_t i = 0; i < n; ++i) {
-        for (std::size_t j = i; j < n; ++j) {
-            for (std::size_t k = j; k < n; ++k) {
-                double value = 0.0;
-
-                if (i == k) {
-                    value = diagonal_ultima(
-                        yield_curve, volatility_curve, quote,
-                        i, bump, base_price);
-                } else if (i == j) {
-                    value = repeated_index_ultima(
-                        yield_curve, volatility_curve, quote,
-                        i, k, bump, base_price);
-                } else if (j == k) {
-                    value = repeated_index_ultima(
-                        yield_curve, volatility_curve, quote,
-                        j, i, bump, base_price);
-                } else {
-                    value = distinct_index_ultima(
-                        yield_curve, volatility_curve, quote,
-                        i, j, k, bump, base_price);
-                }
-
-                assign_symmetric(
-                    result.cross_ultimas, i, j, k, value);
-            }
-        }
-    }
-
     long double parallel_sum = 0.0L;
 
-    for (const auto& first_slice : result.cross_ultimas) {
-        for (const auto& second_slice : first_slice) {
-            for (double value : second_slice) {
-                parallel_sum += static_cast<long double>(value);
-            }
+    // Only the one or two nodes in the interpolation support
+    // can have non-zero third-order sensitivities.
+    for (std::size_t a = 0; a < support.count; ++a) {
+        const std::size_t i = support.indices[a];
+        const double wi = support.weights[a];
+
+        const double diagonal = diagonal_ultima(
+            pricer, wi, bump, base_price);
+
+        assign_symmetric(
+            result.cross_ultimas, i, i, i, diagonal);
+
+        parallel_sum += static_cast<long double>(diagonal);
+
+        for (std::size_t b = a + 1; b < support.count; ++b) {
+            const std::size_t j = support.indices[b];
+            const double wj = support.weights[b];
+
+            const double repeated_i = repeated_index_ultima(
+                pricer, wi, wj, bump, base_price);
+
+            const double repeated_j = repeated_index_ultima(
+                pricer, wj, wi, bump, base_price);
+
+            assign_symmetric(
+                result.cross_ultimas, i, i, j, repeated_i);
+
+            assign_symmetric(
+                result.cross_ultimas, i, j, j, repeated_j);
+
+            // Each repeated-index component has three unique
+            // permutations in the full symmetric tensor.
+            parallel_sum +=
+                3.0L * static_cast<long double>(repeated_i);
+
+            parallel_sum +=
+                3.0L * static_cast<long double>(repeated_j);
         }
     }
 
@@ -365,7 +353,6 @@ swaption_volatility_curve_cross_ultima(
         throw std::overflow_error(
             "Non-finite parallel volatility-curve cross-ultima");
     }
-
 
     return result;
 }

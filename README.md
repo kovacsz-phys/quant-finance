@@ -3516,8 +3516,10 @@ bump is configurable through
 size is \(10^{-3}\), and validation ensures that twice the bump
 is smaller than every curve-node volatility.
 
-The full tensor requires \(O(n^3)\) storage and computation for
-\(n\) volatility-curve nodes.
+The dense output tensor requires \(O(n^3)\) storage and
+initialization for \(n\) volatility-curve nodes. However, pricing
+calculations are restricted to the one or two nodes influencing the
+swaption's interpolated volatility.
 
 Public interface:
 
@@ -3578,4 +3580,64 @@ Run the convergence analysis with:
 
 ```bash
 ./build/swaption_volatility_curve_cross_ultima_convergence
+```
+
+
+## Swaption Volatility-Curve Cross-Ultima Performance
+
+The cross-ultima implementation was optimized to avoid recalculating
+the volatility-curve interpolation and copying and sorting the entire
+curve for every finite-difference price evaluation.
+
+For a single swaption, linear interpolation or flat extrapolation
+means that only one or two volatility nodes can influence its price.
+The implementation therefore calculates only the active diagonal and
+repeated-index tensor components. All inactive components remain zero.
+
+The number of theoretical pricing evaluations is consequently constant
+with respect to the number of volatility-curve nodes:
+
+- One base-price evaluation.
+- Two diagonal four-point stencils for an interior interpolation.
+- Two six-point repeated-index stencils.
+
+This gives 21 theoretical price evaluations for a two-node interpolation,
+compared with the original implementation's cubic growth in the number
+of nodes. These counts describe the finite-difference stencil structure;
+they are not instrumented runtime counters.
+
+Benchmark methodology:
+
+- One warm-up run followed by three measured runs.
+- Median measured runtime reported.
+- Curve sizes of 5, 10, 20, 40, and 80 nodes.
+- Expiry of 1.5 years, between the first two volatility nodes.
+- Dense tensor memory reported separately.
+
+Representative benchmark results:
+
+| Nodes | Baseline evaluations | Optimized evaluations | Median runtime (ms) |
+|------:|---------------------:|----------------------:|--------------------:|
+| 5     | 221                  | 21                    | 0.0198 |
+| 10    | 1,541                | 21                    | 0.0222 |
+| 20    | 11,481               | 21                    | 0.0182 |
+| 40    | 88,561               | 21                    | 0.2378 |
+| 80    | 695,521              | 21                    | 2.3280 |
+
+At 80 nodes, the measured runtime decreased from approximately
+1112.13 ms before optimization to 2.3280 ms afterward, a speedup of
+approximately 478 times.
+
+The remaining growth in runtime is primarily associated with allocating
+and initializing the dense \(n^3\) output tensor. The pricing work
+itself is independent of the total curve size for a fixed interpolation
+support.
+
+The tests additionally verify unequal interpolation weights and
+flat extrapolation, including the zero sensitivities of inactive nodes.
+
+Run the benchmark with:
+
+```bash
+./build/swaption_volatility_curve_cross_ultima_benchmark
 ```

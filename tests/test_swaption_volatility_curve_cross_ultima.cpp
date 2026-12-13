@@ -552,4 +552,155 @@ TEST(SwaptionVolatilityCurveCrossUltimaTest,
     }
 }
 
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     SupportsUnequalInterpolationWeights)
+{
+    const auto yield_curve = make_yield_curve();
+    const auto curve = make_volatility_curve();
+
+    auto quote = make_quote();
+    quote.expiry = 1.25;
+
+    SwaptionVolatilityCurveCrossUltimaOptions options;
+    options.volatility_bump_size = 1.0e-3;
+
+    const auto result = swaption_volatility_curve_cross_ultima(
+        yield_curve, curve, quote, options);
+
+    constexpr std::size_t lower = 1;
+    constexpr std::size_t upper = 2;
+
+    constexpr double lower_weight = 0.75;
+    constexpr double upper_weight = 0.25;
+
+    auto scalar_quote = quote;
+    scalar_quote.volatility =
+        lower_weight * curve.volatilities[lower] +
+        upper_weight * curve.volatilities[upper];
+
+    const double base =
+        price_swaption_from_curve(yield_curve, scalar_quote);
+
+    // Independent scalar-volatility third-order finite difference.
+    constexpr double h = 2.5e-4;
+
+    auto price_at = [&](double shift) {
+        auto shifted = scalar_quote;
+        shifted.volatility += shift;
+        return price_swaption_from_curve(yield_curve, shifted);
+    };
+
+    const double scalar_ultima =
+        (price_at(2.0 * h) -
+         2.0 * price_at(h) +
+         2.0 * price_at(-h) -
+         price_at(-2.0 * h)) /
+        (2.0 * base * h * h * h);
+
+    const double expected_lower =
+        lower_weight * lower_weight * lower_weight *
+        scalar_ultima;
+
+    const double expected_mixed =
+        lower_weight * lower_weight * upper_weight *
+        scalar_ultima;
+
+    const double expected_upper_mixed =
+        lower_weight * upper_weight * upper_weight *
+        scalar_ultima;
+
+    const double expected_upper =
+        upper_weight * upper_weight * upper_weight *
+        scalar_ultima;
+
+    // The independently computed scalar stencil uses a fixed
+    // scalar bump; the curve implementation uses node-specific
+    // effective bumps. Allow for their finite-difference error.
+    constexpr double tolerance = 2.0e-2;
+
+    EXPECT_NEAR(
+        result.cross_ultimas[lower][lower][lower],
+        expected_lower,
+        tolerance);
+
+    EXPECT_NEAR(
+        result.cross_ultimas[lower][lower][upper],
+        expected_mixed,
+        tolerance);
+
+    EXPECT_NEAR(
+        result.cross_ultimas[lower][upper][upper],
+        expected_upper_mixed,
+        tolerance);
+
+    EXPECT_NEAR(
+        result.cross_ultimas[upper][upper][upper],
+        expected_upper,
+        tolerance);
+
+    // All nodes outside the interpolation support must remain zero.
+    for (std::size_t i = 0; i < curve.volatilities.size(); ++i) {
+        for (std::size_t j = 0; j < curve.volatilities.size(); ++j) {
+            for (std::size_t k = 0; k < curve.volatilities.size(); ++k) {
+                const bool active =
+                    (i == lower || i == upper) &&
+                    (j == lower || j == upper) &&
+                    (k == lower || k == upper);
+
+                if (!active) {
+                    EXPECT_DOUBLE_EQ(
+                        result.cross_ultimas[i][j][k],
+                        0.0);
+                }
+            }
+        }
+    }
+
+    EXPECT_TRUE(std::isfinite(result.parallel_ultima));
+}
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     FlatExtrapolationUsesOnlyFinalNode)
+{
+    const auto yield_curve = make_yield_curve();
+    const auto curve = make_volatility_curve();
+
+    auto quote = make_quote();
+    quote.expiry = 12.0;
+    quote.payment_times = {13.0, 14.0, 15.0, 16.0};
+
+    SwaptionVolatilityCurveCrossUltimaOptions options;
+    options.volatility_bump_size = 1.0e-3;
+
+    const auto result = swaption_volatility_curve_cross_ultima(
+        yield_curve, curve, quote, options);
+
+    ASSERT_EQ(result.cross_ultimas.size(), curve.volatilities.size());
+
+    const std::size_t last = curve.volatilities.size() - 1;
+
+    EXPECT_GT(result.price, 0.0);
+    EXPECT_TRUE(std::isfinite(result.parallel_ultima));
+
+    for (std::size_t i = 0; i < curve.volatilities.size(); ++i) {
+        for (std::size_t j = 0; j < curve.volatilities.size(); ++j) {
+            for (std::size_t k = 0; k < curve.volatilities.size(); ++k) {
+                if (i == last && j == last && k == last) {
+                    continue;
+                }
+
+                EXPECT_DOUBLE_EQ(
+                    result.cross_ultimas[i][j][k],
+                    0.0);
+            }
+        }
+    }
+
+    EXPECT_NEAR(
+        result.parallel_ultima,
+        result.cross_ultimas[last][last][last],
+        1.0e-10);
+}
+
 } // namespace quant
