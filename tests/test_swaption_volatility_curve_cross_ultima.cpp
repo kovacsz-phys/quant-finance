@@ -422,4 +422,134 @@ TEST(SwaptionVolatilityCurveCrossUltimaTest,
         std::invalid_argument);
 }
 
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     TensorObeysScalarVolatilityChainRule)
+{
+    const auto yield_curve = make_yield_curve();
+    const auto curve = make_volatility_curve();
+    const auto quote = make_quote();
+
+    constexpr double h = 1.0e-3;
+
+    SwaptionVolatilityCurveCrossUltimaOptions options;
+    options.volatility_bump_size = h;
+
+    const auto result = swaption_volatility_curve_cross_ultima(
+        yield_curve, curve, quote, options);
+
+    auto scalar_quote = quote;
+    scalar_quote.volatility =
+        0.5 * (curve.volatilities[1] + curve.volatilities[2]);
+
+    const double base =
+        price_swaption_from_curve(yield_curve, scalar_quote);
+
+    auto price_at = [&](double shift) {
+        auto shifted = scalar_quote;
+        shifted.volatility += shift;
+        return price_swaption_from_curve(yield_curve, shifted);
+    };
+
+    const long double numerator =
+        static_cast<long double>(price_at(h)) -
+        2.0L * static_cast<long double>(price_at(0.5 * h)) +
+        2.0L * static_cast<long double>(price_at(-0.5 * h)) -
+        static_cast<long double>(price_at(-h));
+
+    const double effective_h = 0.5 * h;
+
+    const double scalar_ultima = static_cast<double>(
+        numerator /
+        (2.0L * base * effective_h * effective_h * effective_h));
+
+    // Both interpolation weights are 0.5, so every active
+    // third-order tensor component is 0.5^3 times the scalar result.
+    constexpr double expected_weight = 0.125;
+
+    EXPECT_NEAR(
+        result.cross_ultimas[1][1][1],
+        expected_weight * scalar_ultima,
+        5.0e-3);
+
+    EXPECT_NEAR(
+        result.cross_ultimas[1][1][2],
+        expected_weight * scalar_ultima,
+        5.0e-3);
+
+    EXPECT_NEAR(
+        result.cross_ultimas[1][2][2],
+        expected_weight * scalar_ultima,
+        5.0e-3);
+
+    EXPECT_NEAR(
+        result.cross_ultimas[2][2][2],
+        expected_weight * scalar_ultima,
+        5.0e-3);
+
+    EXPECT_NEAR(
+        result.parallel_ultima,
+        scalar_ultima,
+        5.0e-3);
+}
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     InactiveNodesHaveZeroThirdOrderSensitivities)
+{
+    const auto result = swaption_volatility_curve_cross_ultima(
+        make_yield_curve(), make_volatility_curve(), make_quote());
+
+    for (std::size_t i = 0; i < 5; ++i) {
+        for (std::size_t j = 0; j < 5; ++j) {
+            for (std::size_t k = 0; k < 5; ++k) {
+                const bool all_active =
+                    (i == 1 || i == 2) &&
+                    (j == 1 || j == 2) &&
+                    (k == 1 || k == 2);
+
+                if (!all_active) {
+                    EXPECT_NEAR(
+                        result.cross_ultimas[i][j][k],
+                        0.0,
+                        1.0e-8);
+                }
+            }
+        }
+    }
+}
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     ProducesFiniteEstimatesAcrossBumpSizes)
+{
+    const auto yield_curve = make_yield_curve();
+    const auto curve = make_volatility_curve();
+    const auto quote = make_quote();
+
+    const std::vector<double> bumps{
+        2.0e-3, 1.0e-3, 5.0e-4, 2.5e-4, 1.25e-4
+    };
+
+    double previous = 0.0;
+    bool has_previous = false;
+
+    for (double h : bumps) {
+        SwaptionVolatilityCurveCrossUltimaOptions options;
+        options.volatility_bump_size = h;
+
+        const auto result = swaption_volatility_curve_cross_ultima(
+            yield_curve, curve, quote, options);
+
+        EXPECT_TRUE(std::isfinite(result.parallel_ultima));
+
+        if (has_previous) {
+            const double change =
+                std::abs(result.parallel_ultima - previous);
+
+            EXPECT_TRUE(std::isfinite(change));
+        }
+
+        previous = result.parallel_ultima;
+        has_previous = true;
+    }
+}
+
 } // namespace quant

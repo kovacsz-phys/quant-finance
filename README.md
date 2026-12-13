@@ -3537,3 +3537,45 @@ Unit tests cover diagonal and mixed finite-difference consistency,
 tensor symmetry, the parallel-ultima identity, direct parallel-bump
 consistency, original node ordering, Black and Bachelier conventions,
 payer and receiver swaptions, custom bumps, and invalid inputs.
+
+## Swaption Volatility-Curve Cross-Ultima Numerical Stability
+
+The cross-ultima implementation is evaluated over a range of finite-
+difference bump sizes to expose the trade-off between truncation error
+and floating-point cancellation.
+
+The convergence example compares the full volatility-curve tensor
+against an independently repriced scalar-volatility reference.
+
+For a single swaption whose expiry volatility is obtained by linear
+interpolation,
+
+\[
+\sigma_{\mathrm{eff}}=\sum_i w_i\sigma_i,
+\]
+
+the chain rule gives
+
+\[
+\frac{1}{V_0}
+\frac{\partial^3 V}
+{\partial\sigma_i\partial\sigma_j\partial\sigma_k}
+=
+w_iw_jw_k
+\frac{1}{V_0}
+\frac{\partial^3 V}
+{\partial\sigma_{\mathrm{eff}}^3}.
+\]
+
+Only the interpolation nodes have nonzero sensitivities. For an expiry
+exactly halfway between two nodes, all four unique active tensor
+components are one eighth of the scalar third derivative.
+
+The parallel ultima equals the sum of the complete tensor, and therefore
+recovers the scalar-volatility parallel sensitivity.
+
+Run the convergence analysis with:
+
+```bash
+./build/swaption_volatility_curve_cross_ultima_convergence
+```

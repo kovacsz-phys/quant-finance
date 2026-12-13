@@ -354,6 +354,13 @@ target_link_libraries(swaption_volatility_curve_cross_ultima
     PRIVATE quant_finance
 )
 
+add_executable(swaption_volatility_curve_cross_ultima_convergence
+    examples/swaption_volatility_curve_cross_ultima_convergence.cpp
+)
+target_link_libraries(swaption_volatility_curve_cross_ultima_convergence
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 
