@@ -46,6 +46,7 @@ add_library(quant_finance
     src/swaption_volatility_curve_color.cpp
     src/swaption_volatility_curve_speed.cpp
     src/swaption_volatility_curve_jerk.cpp
+    src/swaption_volatility_curve_cross_vomma.cpp
     src/bond_analytics.cpp
     src/bond_risk.cpp
     src/interest_rate_derivatives.cpp
@@ -338,6 +339,13 @@ target_link_libraries(swaption_volatility_curve_jerk
     PRIVATE quant_finance
 )
 
+add_executable(swaption_volatility_curve_cross_vomma
+    examples/swaption_volatility_curve_cross_vomma.cpp
+)
+target_link_libraries(swaption_volatility_curve_cross_vomma
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 
@@ -378,6 +386,7 @@ if(BUILD_TESTING)
     tests/test_swaption_volatility_curve_color.cpp
     tests/test_swaption_volatility_curve_speed.cpp
     tests/test_swaption_volatility_curve_jerk.cpp
+    tests/test_swaption_volatility_curve_cross_vomma.cpp
     tests/test_bond_analytics.cpp
     tests/test_bond_risk.cpp
     tests/test_interest_rate_derivatives.cpp

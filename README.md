@@ -3388,3 +3388,71 @@ cmake --build build -j2
 Unit tests cover direct finite-difference consistency, original
 node ordering, Black and Bachelier conventions, payer and receiver
 swaptions, custom bumps, and invalid curves and bump sizes.
+
+## Swaption Volatility-Curve Cross-Vomma Analytics
+
+The project calculates the full normalized Hessian of swaption price
+with respect to implied-volatility curve nodes. Its diagonal entries
+represent key-rate vommas, while its off-diagonal entries represent
+mixed cross-vommas:
+
+\[
+C_{ij}
+=
+\frac{1}{V_0}
+\frac{\partial^2 V}{\partial \sigma_i\,\partial \sigma_j},
+\]
+
+where \(V_0\) is the base swaption price and \(\sigma_i\) and
+\(\sigma_j\) are volatility-curve node values.
+
+For distinct nodes, the mixed derivative is approximated using
+a four-point central finite-difference stencil:
+
+\[
+\frac{\partial^2 V}{\partial \sigma_i\,\partial \sigma_j}
+\approx
+\frac{
+V_{++}-V_{+-}-V_{-+}+V_{--}}
+{4h^2}.
+\]
+
+The diagonal uses the standard three-point central second derivative.
+The resulting Hessian is symmetric and is returned in the original
+input-node order.
+
+The normalized parallel vomma is calculated as the sum of all
+entries of the Hessian:
+
+\[
+\operatorname{Vomma}_{\mathrm{parallel}}
+=
+\sum_i\sum_j C_{ij}.
+\]
+
+The volatility curve uses linear interpolation between maturity
+nodes and flat extrapolation outside the node range. The swaption's
+expiry determines the interpolated volatility used for pricing.
+
+Both Black lognormal and Bachelier normal volatility conventions,
+and payer and receiver swaptions, are supported. The volatility
+bump is configurable through
+`SwaptionVolatilityCurveCrossVommaOptions`.
+
+Public interface:
+
+- `quant/swaption_volatility_curve_cross_vomma.hpp`
+- `SwaptionVolatilityCurveCrossVommaOptions`
+- `SwaptionVolatilityCurveCrossVommaResult`
+- `swaption_volatility_curve_cross_vomma(...)`
+
+Build and run:
+
+```bash
+cmake --build build -j2
+./build/swaption_volatility_curve_cross_vomma
+```
+Unit tests cover mixed finite-difference consistency, Hessian symmetry,
+the parallel-vomma identity, diagonal consistency with key-rate vomma,
+original node ordering, Black and Bachelier conventions, payer and
+receiver swaptions, custom bumps, and invalid inputs.
