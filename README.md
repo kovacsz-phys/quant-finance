@@ -3641,3 +3641,47 @@ Run the benchmark with:
 ```bash
 ./build/swaption_volatility_curve_cross_ultima_benchmark
 ```
+
+## Swaption Volatility-Curve Cross-Ultima Sparse Representation
+
+The cross-ultima analytics also provide a sparse result interface
+that stores only unique nonzero tensor components.
+
+For a single swaption, the expiry volatility depends on at most two
+nodes of the piecewise-linear volatility curve. Consequently, the
+third-order sensitivity tensor has at most four unique nonzero
+components when two interpolation nodes are active:
+
+- One diagonal component for each active node.
+- Two mixed components with repeated indices.
+
+When only one node is active, as with flat extrapolation or an exact
+node maturity, only one diagonal component is stored.
+
+The sparse representation uses canonical index triples
+\((i,j,k)\), with \(i \leq j \leq k\). Each stored component represents
+all symmetric permutations of its indices. Unstored components are
+implicitly zero.
+
+The `get(i,j,k)` accessor retrieves a component regardless of index
+ordering and returns zero for components that are not stored.
+Indices always refer to the original volatility-curve input order.
+
+The sparse parallel ultima is calculated directly from the active
+components. The sparse and dense interfaces produce numerically
+equivalent prices and sensitivities.
+
+Public sparse interface:
+
+- `SwaptionVolatilityCurveCrossUltimaComponent`
+- `SwaptionVolatilityCurveCrossUltimaSparseResult`
+- `swaption_volatility_curve_cross_ultima_sparse(...)`
+
+The existing `swaption_volatility_curve_cross_ultima(...)` dense
+interface remains available and backward compatible. It expands the
+sparse calculation into the full symmetric \(n \times n \times n\)
+tensor when that representation is required.
+
+The sparse result stores at most four components for this single-
+swaption interpolation problem, avoiding the dense tensor's
+\(O(n^3)\) storage and initialization cost.

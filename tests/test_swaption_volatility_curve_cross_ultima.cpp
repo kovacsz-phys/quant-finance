@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <limits>
 #include <stdexcept>
@@ -701,6 +702,194 @@ TEST(SwaptionVolatilityCurveCrossUltimaTest,
         result.parallel_ultima,
         result.cross_ultimas[last][last][last],
         1.0e-10);
+}
+
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     SparseRepresentationStoresOnlyFourUniqueComponents)
+{
+    const auto result = swaption_volatility_curve_cross_ultima_sparse(
+        make_yield_curve(), make_volatility_curve(), make_quote());
+
+    EXPECT_GT(result.price, 0.0);
+    EXPECT_TRUE(std::isfinite(result.parallel_ultima));
+
+    ASSERT_EQ(result.components.size(), 4U);
+
+    const std::vector<std::array<std::size_t, 3>> expected = {
+        {1, 1, 1},
+        {1, 1, 2},
+        {1, 2, 2},
+        {2, 2, 2}
+    };
+
+    for (const auto& component : result.components) {
+        EXPECT_LE(component.i, component.j);
+        EXPECT_LE(component.j, component.k);
+        EXPECT_TRUE(std::isfinite(component.value));
+    }
+
+    for (const auto& indices : expected) {
+        const auto count = std::count_if(
+            result.components.begin(),
+            result.components.end(),
+            [&indices](const auto& component) {
+                return component.i == indices[0] &&
+                       component.j == indices[1] &&
+                       component.k == indices[2];
+            });
+
+        EXPECT_EQ(count, 1);
+    }
+}
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     SparseLookupRespectsSymmetryAndImplicitZeros)
+{
+    const auto result = swaption_volatility_curve_cross_ultima_sparse(
+        make_yield_curve(), make_volatility_curve(), make_quote());
+
+    EXPECT_DOUBLE_EQ(
+        result.get(1, 1, 2),
+        result.get(2, 1, 1));
+
+    EXPECT_DOUBLE_EQ(
+        result.get(1, 1, 2),
+        result.get(1, 2, 1));
+
+    EXPECT_DOUBLE_EQ(
+        result.get(1, 2, 2),
+        result.get(2, 1, 2));
+
+    EXPECT_DOUBLE_EQ(result.get(1, 1, 1),
+                     result.components[0].value);
+
+    EXPECT_DOUBLE_EQ(result.get(0, 1, 2), 0.0);
+    EXPECT_DOUBLE_EQ(result.get(1, 2, 3), 0.0);
+    EXPECT_DOUBLE_EQ(result.get(4, 4, 4), 0.0);
+}
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     SparseAndDenseResultsAgree)
+{
+    const auto yield_curve = make_yield_curve();
+    const auto curve = make_volatility_curve();
+    const auto quote = make_quote();
+
+    const auto sparse =
+        swaption_volatility_curve_cross_ultima_sparse(
+            yield_curve, curve, quote);
+
+    const auto dense =
+        swaption_volatility_curve_cross_ultima(
+            yield_curve, curve, quote);
+
+    EXPECT_DOUBLE_EQ(sparse.price, dense.price);
+    EXPECT_DOUBLE_EQ(
+        sparse.parallel_ultima,
+        dense.parallel_ultima);
+
+    const std::size_t n = curve.volatilities.size();
+
+    for (std::size_t i = 0; i < n; ++i) {
+        for (std::size_t j = 0; j < n; ++j) {
+            for (std::size_t k = 0; k < n; ++k) {
+                EXPECT_DOUBLE_EQ(
+                    sparse.get(i, j, k),
+                    dense.cross_ultimas[i][j][k]);
+            }
+        }
+    }
+}
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     SparseFlatExtrapolationStoresOneComponent)
+{
+    const auto yield_curve = make_yield_curve();
+    const auto curve = make_volatility_curve();
+
+    auto quote = make_quote();
+    quote.expiry = 12.0;
+    quote.payment_times = {13.0, 14.0, 15.0, 16.0};
+
+    const auto result = swaption_volatility_curve_cross_ultima_sparse(
+        yield_curve, curve, quote);
+
+    ASSERT_EQ(result.components.size(), 1U);
+
+    const std::size_t last = curve.volatilities.size() - 1;
+
+    EXPECT_EQ(result.components[0].i, last);
+    EXPECT_EQ(result.components[0].j, last);
+    EXPECT_EQ(result.components[0].k, last);
+
+    EXPECT_DOUBLE_EQ(
+        result.get(last, last, last),
+        result.parallel_ultima);
+
+    EXPECT_DOUBLE_EQ(result.get(0, 0, 0), 0.0);
+    EXPECT_DOUBLE_EQ(result.get(1, 2, 3), 0.0);
+}
+
+
+TEST(SwaptionVolatilityCurveCrossUltimaTest,
+     SparseRepresentationPreservesOriginalNodeOrder)
+{
+    const auto yield_curve = make_yield_curve();
+    const auto original = make_volatility_curve();
+    const auto quote = make_quote();
+
+    const auto original_result =
+        swaption_volatility_curve_cross_ultima_sparse(
+            yield_curve, original, quote);
+
+    const std::vector<std::size_t> permutation = {3, 0, 4, 1, 2};
+
+    SwaptionVolatilityCurve shuffled;
+
+    for (std::size_t index : permutation) {
+        shuffled.maturities.push_back(original.maturities[index]);
+        shuffled.volatilities.push_back(original.volatilities[index]);
+    }
+
+    const auto shuffled_result =
+        swaption_volatility_curve_cross_ultima_sparse(
+            yield_curve, shuffled, quote);
+
+    ASSERT_EQ(shuffled_result.components.size(), 4U);
+
+    EXPECT_NEAR(
+        shuffled_result.parallel_ultima,
+        original_result.parallel_ultima,
+        1.0e-8);
+
+    EXPECT_NEAR(
+        shuffled_result.price,
+        original_result.price,
+        1.0e-12);
+
+    for (std::size_t i = 0; i < permutation.size(); ++i) {
+        for (std::size_t j = 0; j < permutation.size(); ++j) {
+            for (std::size_t k = 0; k < permutation.size(); ++k) {
+                EXPECT_NEAR(
+                    shuffled_result.get(i, j, k),
+                    original_result.get(
+                        permutation[i],
+                        permutation[j],
+                        permutation[k]),
+                    1.0e-8);
+            }
+        }
+    }
+
+    EXPECT_NEAR(shuffled_result.get(3, 3, 3),
+                original_result.get(1, 1, 1), 1.0e-8);
+    EXPECT_NEAR(shuffled_result.get(3, 3, 4),
+                original_result.get(1, 1, 2), 1.0e-8);
+    EXPECT_NEAR(shuffled_result.get(3, 4, 4),
+                original_result.get(1, 2, 2), 1.0e-8);
+    EXPECT_NEAR(shuffled_result.get(4, 4, 4),
+                original_result.get(2, 2, 2), 1.0e-8);
 }
 
 } // namespace quant

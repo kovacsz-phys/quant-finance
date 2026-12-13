@@ -257,8 +257,8 @@ void assign_symmetric(
 
 } // namespace
 
-SwaptionVolatilityCurveCrossUltimaResult
-swaption_volatility_curve_cross_ultima(
+SwaptionVolatilityCurveCrossUltimaSparseResult
+swaption_volatility_curve_cross_ultima_sparse(
     const ZeroCouponYieldCurve& yield_curve,
     const SwaptionVolatilityCurve& volatility_curve,
     const SwaptionCurveRiskQuote& quote,
@@ -297,13 +297,8 @@ swaption_volatility_curve_cross_ultima(
             "Cross-ultima requires a positive finite swaption price");
     }
 
-    const std::size_t n = volatility_curve.volatilities.size();
-
-    SwaptionVolatilityCurveCrossUltimaResult result{};
+    SwaptionVolatilityCurveCrossUltimaSparseResult result{};
     result.price = base_price;
-    result.cross_ultimas.assign(
-        n, std::vector<std::vector<double>>(
-            n, std::vector<double>(n, 0.0)));
 
     long double parallel_sum = 0.0L;
 
@@ -316,8 +311,7 @@ swaption_volatility_curve_cross_ultima(
         const double diagonal = diagonal_ultima(
             pricer, wi, bump, base_price);
 
-        assign_symmetric(
-            result.cross_ultimas, i, i, i, diagonal);
+        result.components.push_back({i, i, i, diagonal});
 
         parallel_sum += static_cast<long double>(diagonal);
 
@@ -331,11 +325,19 @@ swaption_volatility_curve_cross_ultima(
             const double repeated_j = repeated_index_ultima(
                 pricer, wj, wi, bump, base_price);
 
-            assign_symmetric(
-                result.cross_ultimas, i, i, j, repeated_i);
+            std::array<std::size_t, 3> indices_i{i, i, j};
+            std::sort(indices_i.begin(), indices_i.end());
 
-            assign_symmetric(
-                result.cross_ultimas, i, j, j, repeated_j);
+            result.components.push_back({
+                indices_i[0], indices_i[1], indices_i[2], repeated_i
+            });
+
+            std::array<std::size_t, 3> indices_j{i, j, j};
+            std::sort(indices_j.begin(), indices_j.end());
+
+            result.components.push_back({
+                indices_j[0], indices_j[1], indices_j[2], repeated_j
+            });
 
             // Each repeated-index component has three unique
             // permutations in the full symmetric tensor.
@@ -352,6 +354,38 @@ swaption_volatility_curve_cross_ultima(
     if (!std::isfinite(result.parallel_ultima)) {
         throw std::overflow_error(
             "Non-finite parallel volatility-curve cross-ultima");
+    }
+
+    return result;
+}
+
+SwaptionVolatilityCurveCrossUltimaResult
+swaption_volatility_curve_cross_ultima(
+    const ZeroCouponYieldCurve& yield_curve,
+    const SwaptionVolatilityCurve& volatility_curve,
+    const SwaptionCurveRiskQuote& quote,
+    const SwaptionVolatilityCurveCrossUltimaOptions& options)
+{
+    const auto sparse = swaption_volatility_curve_cross_ultima_sparse(
+        yield_curve, volatility_curve, quote, options);
+
+    const std::size_t n = volatility_curve.volatilities.size();
+
+    SwaptionVolatilityCurveCrossUltimaResult result{};
+    result.price = sparse.price;
+    result.parallel_ultima = sparse.parallel_ultima;
+
+    result.cross_ultimas.assign(
+        n, std::vector<std::vector<double>>(
+            n, std::vector<double>(n, 0.0)));
+
+    for (const auto& component : sparse.components) {
+        assign_symmetric(
+            result.cross_ultimas,
+            component.i,
+            component.j,
+            component.k,
+            component.value);
     }
 
     return result;
