@@ -3456,3 +3456,84 @@ Unit tests cover mixed finite-difference consistency, Hessian symmetry,
 the parallel-vomma identity, diagonal consistency with key-rate vomma,
 original node ordering, Black and Bachelier conventions, payer and
 receiver swaptions, custom bumps, and invalid inputs.
+
+## Swaption Volatility-Curve Cross-Ultima Analytics
+
+The project calculates the full normalized third-order sensitivity
+tensor of swaption price with respect to implied-volatility curve
+nodes. The tensor includes diagonal key-rate ultimas, repeated-index
+mixed ultimas, and three-distinct-node cross-ultimas:
+
+\[
+U_{ijk}
+=
+\frac{1}{V_0}
+\frac{\partial^3 V}
+{\partial \sigma_i\,\partial \sigma_j\,\partial \sigma_k},
+\]
+
+where \(V_0\) is the base swaption price and
+\(\sigma_i,\sigma_j,\sigma_k\) are volatility-curve node values.
+
+The diagonal third derivative is approximated using a five-point
+central finite-difference stencil:
+
+\[
+\frac{\partial^3 V}{\partial \sigma_i^3}
+\approx
+\frac{
+V_{+2}-2V_{+1}+2V_{-1}-V_{-2}
+}{2h^3}.
+\]
+
+For two identical indices and one distinct index, a six-point
+mixed stencil is used. For three distinct indices, the mixed
+third derivative is calculated using an eight-point central
+finite-difference stencil.
+
+The resulting third-order tensor is symmetric under all index
+permutations and is returned in the original input-node order.
+
+The normalized parallel ultima is calculated as the sum of all
+tensor entries:
+
+\[
+\operatorname{Ultima}_{\mathrm{parallel}}
+=
+\sum_i\sum_j\sum_k U_{ijk}.
+\]
+
+The volatility curve uses linear interpolation between maturity
+nodes and flat extrapolation outside the node range. The swaption's
+expiry determines the interpolated volatility used for pricing.
+Consequently, only the volatility nodes influencing that
+interpolation contribute nonzero sensitivities.
+
+Both Black lognormal and Bachelier normal volatility conventions,
+and payer and receiver swaptions, are supported. The volatility
+bump is configurable through
+`SwaptionVolatilityCurveCrossUltimaOptions`. The default bump
+size is \(10^{-3}\), and validation ensures that twice the bump
+is smaller than every curve-node volatility.
+
+The full tensor requires \(O(n^3)\) storage and computation for
+\(n\) volatility-curve nodes.
+
+Public interface:
+
+- `quant/swaption_volatility_curve_cross_ultima.hpp`
+- `SwaptionVolatilityCurveCrossUltimaOptions`
+- `SwaptionVolatilityCurveCrossUltimaResult`
+- `swaption_volatility_curve_cross_ultima(...)`
+
+Build and run:
+
+```bash
+cmake --build build -j2
+./build/swaption_volatility_curve_cross_ultima
+```
+
+Unit tests cover diagonal and mixed finite-difference consistency,
+tensor symmetry, the parallel-ultima identity, direct parallel-bump
+consistency, original node ordering, Black and Bachelier conventions,
+payer and receiver swaptions, custom bumps, and invalid inputs.
