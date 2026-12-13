@@ -3685,3 +3685,51 @@ tensor when that representation is required.
 The sparse result stores at most four components for this single-
 swaption interpolation problem, avoiding the dense tensor's
 \(O(n^3)\) storage and initialization cost.
+
+## Sparse Versus Dense Cross-Ultima Benchmark
+
+A dedicated benchmark compares the sparse and dense cross-ultima
+interfaces using identical market data, volatility curves, and
+finite-difference settings.
+
+Benchmark methodology:
+
+- One warm-up run followed by five measured runs per implementation.
+- Median runtime reported.
+- Curve sizes of 5, 10, 20, 40, 80, 120, and 160 nodes.
+- Expiry of 1.5 years, strictly between the first two volatility nodes.
+- Four unique sparse components for every tested curve size.
+- Numerical agreement checked across every dense tensor entry and
+  the corresponding sparse lookup outside the timed sections.
+- Memory estimates include numerical payload and nested vector
+  element objects, but exclude allocator bookkeeping.
+
+Representative benchmark results:
+
+| Nodes | Sparse components | Sparse runtime (ms) | Dense runtime (ms) | Speedup | Sparse bytes | Dense bytes |
+|------:|------------------:|--------------------:|-------------------:|--------:|-------------:|------------:|
+| 5     | 4 | 0.01886 | 0.02016 | 1.07x | 128 | 1,720 |
+| 10    | 4 | 0.01882 | 0.02214 | 1.18x | 128 | 10,640 |
+| 20    | 4 | 0.02157 | 0.06875 | 3.19x | 128 | 74,080 |
+| 40    | 4 | 0.02809 | 0.21387 | 7.61x | 128 | 551,360 |
+| 80    | 4 | 0.02476 | 2.00757 | 81.09x | 128 | 4,251,520 |
+| 120   | 4 | 0.02660 | 6.68368 | 251.31x | 128 | 14,172,480 |
+| 160   | 4 | 0.02861 | 15.31965 | 535.50x | 128 | 33,386,240 |
+
+At 160 nodes, the sparse implementation is approximately 535 times
+faster than the dense implementation in this benchmark. Its stored
+component payload remains 128 bytes, while the estimated dense tensor
+storage reaches approximately 31.85 MiB.
+
+The sparse implementation's runtime remains approximately constant
+over the tested curve sizes. The dense implementation incurs increasing
+allocation and initialization costs associated with its cubic tensor.
+
+These are measurements from a particular machine and build
+configuration, not universal performance guarantees. The memory
+estimates describe container storage rather than total process memory.
+
+Run the benchmark with:
+
+```bash
+./build/swaption_volatility_curve_cross_ultima_sparse_benchmark

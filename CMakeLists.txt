@@ -368,6 +368,13 @@ target_link_libraries(swaption_volatility_curve_cross_ultima_benchmark
     PRIVATE quant_finance
 )
 
+add_executable(swaption_volatility_curve_cross_ultima_sparse_benchmark
+    examples/swaption_volatility_curve_cross_ultima_sparse_benchmark.cpp
+)
+target_link_libraries(swaption_volatility_curve_cross_ultima_sparse_benchmark
+    PRIVATE quant_finance
+)
+
 # Unit testing
 include(CTest)
 
