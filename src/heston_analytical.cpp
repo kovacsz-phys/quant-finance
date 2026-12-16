@@ -123,29 +123,55 @@ Complex heston_characteristic_function(
     const double rho = p.correlation;
 
     const Complex iu = imaginary * u;
-
     const Complex b = kappa - rho * xi * iu;
 
-    const Complex d = std::sqrt(
+    Complex d = std::sqrt(
         b * b + xi * xi * (iu + u * u));
 
-    const Complex g = (b - d) / (b + d);
+    // Use the square-root branch with non-negative real part.
+    if (d.real() < 0.0) {
+        d = -d;
+    }
 
     const Complex exp_minus_dT = std::exp(-d * maturity);
 
-    const Complex denominator = 1.0 - g * exp_minus_dT;
+    Complex C;
+    Complex D;
 
-    const Complex D =
-        ((b - d) / (xi * xi)) *
-        (1.0 - exp_minus_dT) / denominator;
+    // Select the algebraically equivalent representation that avoids
+    // division by a small b+d or b-d.
+    if (std::abs(b + d) >= std::abs(b - d)) {
+        // Standard representation: |g| <= 1.
+        const Complex g = (b - d) / (b + d);
+        const Complex denominator = 1.0 - g * exp_minus_dT;
 
-    const Complex logarithm =
-        std::log(denominator / (1.0 - g));
+        D = ((b - d) / (xi * xi)) *
+            (1.0 - exp_minus_dT) / denominator;
 
-    const Complex C =
-        iu * (rate - dividend_yield) * maturity +
-        (kappa * theta / (xi * xi)) *
-        ((b - d) * maturity - 2.0 * logarithm);
+        const Complex logarithm =
+            std::log(denominator / (1.0 - g));
+
+        C =
+            iu * (rate - dividend_yield) * maturity +
+            (kappa * theta / (xi * xi)) *
+            ((b - d) * maturity - 2.0 * logarithm);
+    } else {
+        // Reciprocal representation: |h| < 1.
+        // This avoids the singularity when b+d approaches zero.
+        const Complex h = (b + d) / (b - d);
+        const Complex denominator = h - exp_minus_dT;
+
+        D = ((b + d) / (xi * xi)) *
+            (1.0 - exp_minus_dT) / denominator;
+
+        const Complex logarithm =
+            std::log(denominator / (h - 1.0));
+
+        C =
+            iu * (rate - dividend_yield) * maturity +
+            (kappa * theta / (xi * xi)) *
+            ((b - d) * maturity - 2.0 * logarithm);
+    }
 
     return std::exp(
         C + D * p.initial_variance + iu * std::log(spot));
@@ -173,14 +199,14 @@ double heston_call_price(
     const Complex imaginary(0.0, 1.0);
     const double log_strike = std::log(strike);
 
-    const Complex phi_minus_i =
-        heston_characteristic_function(
-            Complex(0.0, -1.0),
-            spot, rate, dividend_yield, maturity, p);
+    // Exact risk-neutral first moment:
+    // phi(-i) = E[S_T] = S_0 * exp((r-q)T).
+    // Evaluating the general characteristic-function representation
+    // at exactly -i can introduce an artificial 0/0 singularity.
+    const double phi_minus_i =
+        spot * std::exp((rate - dividend_yield) * maturity);
 
-    if (!std::isfinite(phi_minus_i.real()) ||
-        !std::isfinite(phi_minus_i.imag()) ||
-        std::abs(phi_minus_i) == 0.0) {
+    if (!std::isfinite(phi_minus_i) || phi_minus_i <= 0.0) {
         throw std::runtime_error(
             "Invalid Heston characteristic function normalization.");
     }

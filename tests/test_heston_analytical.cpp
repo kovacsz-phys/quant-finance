@@ -175,4 +175,41 @@ TEST(HestonAnalyticalTest, RejectsNonFiniteInputs)
         std::invalid_argument);
 }
 
+
+TEST(HestonAnalyticalTest, HandlesNegativeBAtFirstMomentArgument)
+{
+    // Regression case from the Heston Sobol dataset benchmark.
+    // The Feller condition is violated, but the parameters are valid.
+    const quant::HestonParameters parameters{
+        0.1490247731,
+        0.3573819963,
+        0.0124443840,
+        0.7059424718,
+        0.6875337657
+    };
+
+    const double spot = std::exp(0.2978584372);
+    const double rate = 0.0919005646;
+    const double dividend = 0.0776855819;
+    const double maturity = 0.0915762272;
+
+    const double price = quant::heston_european_call(
+        spot,
+        1.0,
+        rate,
+        dividend,
+        maturity,
+        parameters,
+        10000,
+        200.0
+    );
+
+    EXPECT_TRUE(std::isfinite(price));
+    EXPECT_GE(price, 0.0);
+    EXPECT_LE(
+        price,
+        spot * std::exp(-dividend * maturity)
+    );
+}
+
 } // namespace
